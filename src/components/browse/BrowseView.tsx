@@ -180,7 +180,7 @@ export function BrowseView({
     if (year !== "all") params.set("year", year);
     if (rating !== "all") params.set("rating", rating);
     if (votes !== "all") params.set("votes", votes);
-    if (showTypeFilter && typeFilter !== "all") params.set("type", typeFilter);
+    if (showTypeFilter && typeFilter !== "movie") params.set("type", typeFilter);
     const query = params.toString();
     window.history.replaceState(window.history.state, "", window.location.pathname + (query ? "?" + query : ""));
   }, [sort, genre, year, rating, votes, typeFilter, showTypeFilter]);
