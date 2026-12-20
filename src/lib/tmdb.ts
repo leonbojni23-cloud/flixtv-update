@@ -139,6 +139,35 @@ export async function getDiscoverPage(options: {
   return mapPage(raw, actualType);
 }
 
+export async function getCatalogRowPage(type: MediaType, section: string, requestedPage = 1): Promise<Page<CatalogItem>> {
+  const page = Math.min(10, Math.max(1, Math.floor(Number(requestedPage) || 1)));
+  const routes: Record<MediaType, Record<string, { path: string; params?: Record<string, string | number | boolean | undefined> }>> = {
+    movie: {
+      trending: { path: "trending/movie/week" },
+      popular: { path: "movie/popular" },
+      top: { path: "movie/top_rated" },
+      now: { path: "movie/now_playing" },
+      upcoming: { path: "movie/upcoming" },
+    },
+    tv: {
+      trending: { path: "trending/tv/week" },
+      popular: { path: "tv/popular" },
+      top: { path: "tv/top_rated" },
+      airing: { path: "tv/on_the_air" },
+      today: { path: "tv/airing_today" },
+      "action-adventure": { path: "discover/tv", params: { with_genres: "10759", sort_by: "popularity.desc", include_adult: false } },
+      "scifi-fantasy": { path: "discover/tv", params: { with_genres: "10765", sort_by: "popularity.desc", include_adult: false } },
+      "crime-drama": { path: "discover/tv", params: { with_genres: "80,18", sort_by: "popularity.desc", include_adult: false } },
+      "comedy-romance": { path: "discover/tv", params: { with_genres: "35,10749", sort_by: "popularity.desc", include_adult: false } },
+      "mystery-thriller": { path: "discover/tv", params: { with_genres: "9648,53", sort_by: "popularity.desc", include_adult: false } },
+    },
+  };
+  const route = routes[type]?.[section];
+  if (!route) throw new Error("Unsupported catalogue section.");
+  const raw = await tmdbFetch<Raw>(route.path, { page, ...(route.params || {}) });
+  return mapPage(raw, type);
+}
+
 export async function getBrowseItems(type: "movie" | "tv" | "anime" | "all", pages = 4): Promise<CatalogItem[]> {
   const pageNumbers = Array.from({ length: Math.max(1, Math.min(4, pages)) }, (_, index) => index + 1);
   const pageResults = await Promise.all(pageNumbers.map((page) => getDiscoverPage({ mediaType: type, page, limit: 20 })));
