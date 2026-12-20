@@ -2,15 +2,23 @@
 
 import Link from "next/link";
 import { initials, tmdbImage } from "@/lib/format";
+import { PROVIDERS } from "@/lib/constants";
 import { Row } from "@/components/ui/Row";
 import type { Provider } from "@/lib/types";
 
-/** Full Albania-region service list, with a consistent tile when TMDB has no logo. */
+/** Modern service tiles with TMDB logos and curated brand-logo fallbacks. */
 export function ProviderRow({ providers }: { providers: Provider[] }) {
   return (
     <Row title="Browse by service" testId="row-providers" scrollerClassName="gap-3 md:gap-4">
       {providers.map((provider) => {
+        const fallbackProvider = PROVIDERS.find((candidate) =>
+          (provider.provider_id != null && candidate.provider_id === provider.provider_id) ||
+          candidate.slug === provider.slug
+        );
         const logo = tmdbImage(provider.logo_path, "w185");
+        const fallbackLogo = tmdbImage(fallbackProvider?.logo_path, "w185");
+        const initialLogo = logo || fallbackLogo;
+
         return (
           <Link
             key={provider.provider_id ?? provider.slug}
@@ -25,15 +33,23 @@ export function ProviderRow({ providers }: { providers: Provider[] }) {
               <span className="absolute inset-0 flex items-center justify-center text-lg font-extrabold tracking-tight text-white/80">
                 {initials(provider.name)}
               </span>
-              {logo ? (
+              {initialLogo ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   alt={provider.name}
                   loading="lazy"
                   decoding="async"
                   className="relative z-10 h-[52px] w-[52px] object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.16)]"
-                  src={logo}
-                  onError={(event) => { event.currentTarget.style.display = "none"; }}
+                  src={initialLogo}
+                  onError={(event) => {
+                    const image = event.currentTarget;
+                    if (fallbackLogo && image.dataset.fallbackApplied !== "true" && image.src !== fallbackLogo) {
+                      image.dataset.fallbackApplied = "true";
+                      image.src = fallbackLogo;
+                      return;
+                    }
+                    image.style.display = "none";
+                  }}
                 />
               ) : null}
             </span>
