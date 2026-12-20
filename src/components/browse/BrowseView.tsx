@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { RotateCcw, Shuffle } from "lucide-react";
+import { ArrowDownWideNarrow, CalendarDays, ChevronDown, Film, RotateCcw, Sparkles, Star, Users } from "lucide-react";
 import { PosterCard } from "@/components/ui/PosterCard";
 import { MOVIE_GENRES, TV_GENRES } from "@/lib/constants";
 import { cn, detailHref, tmdbImage } from "@/lib/format";
@@ -277,38 +277,69 @@ export function BrowseView({
             data-testid="surprise-me"
             onClick={surpriseMe}
             disabled={!results.length || loading || surprising}
-            className={cn("bf-filter-action bf-surprise-button", surprising && "is-active")}
+            className={cn("bf-surprise-button", surprising && "is-active")}
           >
-            <Shuffle className={cn("h-4 w-4", surprising && "animate-spin")} aria-hidden="true" />
+            <Sparkles className={cn("h-4 w-4", surprising && "animate-pulse")} aria-hidden="true" />
             <span>{surprising ? "Choosing…" : "Surprise Me"}</span>
-            
           </button>
+
           <div className="bf-filter-controls" role="group" aria-label="Filter titles">
-            <select aria-label="Genre" data-testid="filter-genre" className={cn("bf-filter-select", genre !== "all" && "is-active")} value={genre} onChange={(event) => setGenre(event.target.value)}>
-              <option value="all">Genre</option>
-              {genreChoices.map((item) => <option key={item.id} value={String(item.id)}>{item.name}</option>)}
-            </select>
-            <select aria-label="Year" data-testid="filter-year" className={cn("bf-filter-select", year !== "all" && "is-active")} value={year} onChange={(event) => setYear(event.target.value)}>
-              <option value="all">Year</option>
-              {years.map((value) => <option key={value} value={value}>{value}</option>)}
-            </select>
-            <select aria-label="Sort by" data-testid="filter-sort" className={cn("bf-filter-select", sort !== "popular" && "is-active")} value={sort} onChange={(event) => setSort(event.target.value as SortValue)}>
-              {SORT_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </select>
-            <select aria-label="Minimum rating" data-testid="filter-rating" className={cn("bf-filter-select", rating !== "all" && "is-active")} value={rating} onChange={(event) => setRating(event.target.value)}>
-              <option value="all">Rating</option>
-              {RATING_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </select>
-            <select aria-label="Minimum votes" data-testid="filter-votes" className={cn("bf-filter-select", votes !== "all" && "is-active")} value={votes} onChange={(event) => setVotes(event.target.value)}>
-              <option value="all">Votes</option>
-              {VOTE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </select>
+            <label className={cn("bf-filter-chip", genre !== "all" && "is-active")}>
+              <Film aria-hidden="true" />
+              <span>{genre === "all" ? "Genre" : genreChoices.find((item) => String(item.id) === genre)?.name || "Genre"}</span>
+              <ChevronDown aria-hidden="true" />
+              <select aria-label="Genre" data-testid="filter-genre" value={genre} onChange={(event) => setGenre(event.target.value)}>
+                <option value="all">Genre</option>
+                {genreChoices.map((item) => <option key={item.id} value={String(item.id)}>{item.name}</option>)}
+              </select>
+            </label>
+
+            <label className={cn("bf-filter-chip", year !== "all" && "is-active")}>
+              <CalendarDays aria-hidden="true" />
+              <span>{year === "all" ? "Year" : year}</span>
+              <ChevronDown aria-hidden="true" />
+              <select aria-label="Year" data-testid="filter-year" value={year} onChange={(event) => setYear(event.target.value)}>
+                <option value="all">Year</option>
+                {years.map((value) => <option key={value} value={value}>{value}</option>)}
+              </select>
+            </label>
+
+            <label className={cn("bf-filter-chip", sort !== "popular" && "is-active")}>
+              <ArrowDownWideNarrow aria-hidden="true" />
+              <span>{SORT_OPTIONS.find((option) => option.value === sort)?.label || "Popular"}</span>
+              <ChevronDown aria-hidden="true" />
+              <select aria-label="Sort by" data-testid="filter-sort" value={sort} onChange={(event) => setSort(event.target.value as SortValue)}>
+                {SORT_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+              </select>
+            </label>
+
+            <label className={cn("bf-filter-chip", rating !== "all" && "is-active")}>
+              <Star aria-hidden="true" />
+              <span>{rating === "all" ? "Rating" : rating + ".0+"}</span>
+              <ChevronDown aria-hidden="true" />
+              <select aria-label="Minimum rating" data-testid="filter-rating" value={rating} onChange={(event) => setRating(event.target.value)}>
+                <option value="all">Rating</option>
+                {RATING_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+              </select>
+            </label>
+
+            <label className={cn("bf-filter-chip", votes !== "all" && "is-active")}>
+              <Users aria-hidden="true" />
+              <span>{votes === "all" ? "Votes" : votes + "+"}</span>
+              <ChevronDown aria-hidden="true" />
+              <select aria-label="Minimum votes" data-testid="filter-votes" value={votes} onChange={(event) => setVotes(event.target.value)}>
+                <option value="all">Votes</option>
+                {VOTE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+              </select>
+            </label>
+
             {hasActiveFilters ? (
-              <button type="button" data-testid="reset-filters" onClick={resetFilters} className="bf-filter-action bf-reset-button">
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" /> <span>Reset</span>
+              <button type="button" data-testid="reset-filters" onClick={resetFilters} className="bf-reset-button">
+                <RotateCcw aria-hidden="true" /> <span>Reset</span>
               </button>
             ) : null}
           </div>
+
           <span className="bf-result-count" data-testid="result-count" aria-live="polite">
             {loading ? "Loading…" : totalResults.toLocaleString("en-US") + " titles"}
           </span>
