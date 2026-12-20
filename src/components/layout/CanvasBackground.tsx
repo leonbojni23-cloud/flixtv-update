@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSettings } from "@/components/AppProviders";
 
 interface Star {
@@ -21,7 +21,36 @@ const FRAME_INTERVAL = 1000 / 30;
  */
 export function CanvasBackground() {
   const ref = useRef<HTMLCanvasElement>(null);
+  const activeArtworkRef = useRef(0);
+  const [artworkLayers, setArtworkLayers] = useState<[string, string]>(["", ""]);
+  const [activeArtwork, setActiveArtwork] = useState(0);
   const { settings } = useSettings();
+
+  useEffect(() => {
+    const onArtwork = (event: Event) => {
+      const src = (event as CustomEvent<{ src?: string }>).detail?.src;
+      if (!src) return;
+
+      const nextLayer = activeArtworkRef.current === 0 ? 1 : 0;
+      const preload = new window.Image();
+      preload.onload = () => {
+        setArtworkLayers((current) => {
+          const next: [string, string] = [...current];
+          next[nextLayer] = src;
+          return next;
+        });
+        activeArtworkRef.current = nextLayer;
+        setActiveArtwork(nextLayer);
+      };
+      preload.onerror = () => {
+        // Keep the currently visible artwork if the new image fails.
+      };
+      preload.src = src;
+    };
+
+    window.addEventListener("flxtv:hero-artwork", onArtwork);
+    return () => window.removeEventListener("flxtv:hero-artwork", onArtwork);
+  }, []);
 
   useEffect(() => {
     const canvas = ref.current;
@@ -98,7 +127,15 @@ export function CanvasBackground() {
 
   return (
     <div aria-hidden="true" className="flxtv-ambient fixed inset-0 z-0 overflow-hidden bg-[#05060b]">
-      <div className="flxtv-ambient-artwork absolute" />
+      {artworkLayers.map((src, index) => (
+        <div
+          key={index}
+          aria-hidden="true"
+          className={"flxtv-ambient-artwork absolute " + (src && activeArtwork === index ? "is-active" : "")}
+          style={src ? { backgroundImage: 'url("' + src.replace(/["\\]/g, "\\      <div className="flxtv-ambient-artwork absolute" />
+      <div className="flxtv-ambient-palette absolute inset-0" />") + '")' } : undefined}
+        />
+      ))}
       <div className="flxtv-ambient-palette absolute inset-0" />
       <canvas ref={ref} className="relative z-10 h-full w-full" />
     </div>
