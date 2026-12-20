@@ -4,7 +4,6 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { useUi } from "@/components/AppProviders";
 import { CanvasBackground } from "./CanvasBackground";
-import { Banner } from "./Banner";
 import { Header } from "./Header";
 import { MobileNav } from "./MobileNav";
 import { Footer } from "./Footer";
@@ -15,7 +14,7 @@ import { Footer } from "./Footer";
  */
 export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname() || "/";
-  const { bannerVisible, setScrolled } = useUi();
+  const { setScrolled } = useUi();
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const fullscreen = pathname.startsWith("/watch") || pathname.startsWith("/party/");
@@ -33,10 +32,9 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <div
       className="v3-root relative flex h-screen w-full flex-col overflow-hidden text-white"
-      style={{ "--v3-banner": bannerVisible ? "44px" : "0px" } as CSSProperties}
+      style={{ "--v3-banner": "0px" } as CSSProperties}
     >
       <CanvasBackground />
-      {bannerVisible ? <Banner /> : null}
       <Header />
       <div
         ref={scrollRef}

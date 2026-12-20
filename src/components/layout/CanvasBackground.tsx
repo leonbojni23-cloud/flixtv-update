@@ -22,6 +22,7 @@ const ORBS = [
 /** Animated deep-space canvas that sits behind the whole app (like the reference site). */
 export function CanvasBackground() {
   const ref = useRef<HTMLCanvasElement>(null);
+  const paletteRef = useRef({ r: 108, g: 112, b: 130 });
   const { settings } = useSettings();
 
   useEffect(() => {
@@ -69,6 +70,16 @@ export function CanvasBackground() {
         ctx.fillRect(0, 0, w, h);
       }
 
+      const palette = paletteRef.current;
+      ctx.globalCompositeOperation = "screen";
+      const glowRadius = Math.max(w, h) * 0.78;
+      const heroGlow = ctx.createRadialGradient(w * 0.74, h * 0.30, 0, w * 0.74, h * 0.30, glowRadius);
+      heroGlow.addColorStop(0, `rgba(${palette.r},${palette.g},${palette.b},0.075)`);
+      heroGlow.addColorStop(0.48, `rgba(${palette.r},${palette.g},${palette.b},0.028)`);
+      heroGlow.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = heroGlow;
+      ctx.fillRect(0, 0, w, h);
+
       for (const s of stars) {
         const twinkle = 0.55 + 0.45 * Math.sin(t * 0.0012 * s.sp + s.tw);
         const y = ((s.y + t * 0.0000045 * s.sp) % 1) * h;
@@ -81,6 +92,20 @@ export function CanvasBackground() {
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = "source-over";
     };
+
+    const onHeroPalette = (event: Event) => {
+      const detail = (event as CustomEvent<{ r?: number; g?: number; b?: number }>).detail;
+      if (!detail) return;
+      const values = [detail.r, detail.g, detail.b];
+      if (values.some((value) => typeof value !== "number" || !Number.isFinite(value))) return;
+      paletteRef.current = {
+        r: Math.max(0, Math.min(255, Math.round(detail.r!))),
+        g: Math.max(0, Math.min(255, Math.round(detail.g!))),
+        b: Math.max(0, Math.min(255, Math.round(detail.b!))),
+      };
+      if (settings.reduceMotion) draw(performance.now());
+    };
+    window.addEventListener("flxtv:hero-palette", onHeroPalette);
 
     resize();
     draw(0);
@@ -105,6 +130,7 @@ export function CanvasBackground() {
 
     return () => {
       cancelAnimationFrame(raf);
+      window.removeEventListener("flxtv:hero-palette", onHeroPalette);
       ro.disconnect();
     };
   }, [settings.reduceMotion]);

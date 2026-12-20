@@ -87,6 +87,41 @@ export function Hero({ slides }: { slides: HeroSlide[] }) {
     setActive(0);
   }, [count]);
 
+  const paletteSlide = count ? slides[Math.min(active, count - 1)] : null;
+  useEffect(() => {
+    if (!paletteSlide) return;
+    const src = tmdbImage(paletteSlide.backdrop_path, "w1280") || tmdbImage(paletteSlide.poster_path, "w780");
+    if (!src) return;
+    let cancelled = false;
+    const image = new window.Image();
+    image.crossOrigin = "anonymous";
+    image.onload = () => {
+      if (cancelled) return;
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = 36; canvas.height = 24;
+        const context = canvas.getContext("2d", { willReadFrequently: true });
+        if (!context) return;
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+        let red = 0, green = 0, blue = 0, total = 0;
+        for (let i = 0; i < pixels.length; i += 16) {
+          const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2], alpha = pixels[i + 3] / 255;
+          const max = Math.max(r, g, b), min = Math.min(r, g, b), brightness = max / 255;
+          if (alpha < 0.5 || brightness < 0.16) continue;
+          const saturation = max === 0 ? 0 : (max - min) / max;
+          const weight = alpha * (0.25 + saturation) * brightness;
+          red += r * weight; green += g * weight; blue += b * weight; total += weight;
+        }
+        if (total > 0) window.dispatchEvent(new CustomEvent("flxtv:hero-palette", {
+          detail: { r: Math.round(red / total), g: Math.round(green / total), b: Math.round(blue / total) },
+        }));
+      } catch { /* Keep the last safe palette if the CDN blocks pixel access. */ }
+    };
+    image.src = src;
+    return () => { cancelled = true; image.onload = null; };
+  }, [paletteSlide?.backdrop_path, paletteSlide?.poster_path]);
+
   if (!count) return null;
 
   const index = Math.min(active, count - 1);
@@ -228,7 +263,7 @@ export function Hero({ slides }: { slides: HeroSlide[] }) {
               <Link
                 href={watchHref(slide, isTv ? { season: 1, episode: 1 } : undefined)}
                 data-testid="hero-play"
-                className="flex h-12 items-center gap-2 rounded-full bg-white px-7 text-[15px] font-semibold text-black shadow-[0_8px_30px_rgba(255,255,255,0.18)] transition hover:scale-[1.03] hover:bg-white/90 active:scale-[0.98]"
+                className="flex h-12 w-[150px] items-center justify-center gap-2 rounded-full bg-white px-5 text-[15px] font-semibold text-black shadow-[0_8px_30px_rgba(255,255,255,0.18)] transition hover:scale-[1.03] hover:bg-white/90 active:scale-[0.98]"
               >
                 <Play className="h-5 w-5 fill-black" aria-hidden="true" />
                 Play
@@ -236,7 +271,7 @@ export function Hero({ slides }: { slides: HeroSlide[] }) {
               <Link
                 href={detailHref(slide)}
                 data-testid="hero-more-info"
-                className="v3-glass flex h-12 items-center gap-2 rounded-full px-6 text-[15px] font-semibold text-white transition hover:bg-white/15"
+                className="v3-glass flex h-12 w-[150px] items-center justify-center gap-2 rounded-full px-5 text-[15px] font-semibold text-white transition hover:bg-white/15"
               >
                 <Info className="h-5 w-5" aria-hidden="true" />
                 More Info
@@ -248,13 +283,14 @@ export function Hero({ slides }: { slides: HeroSlide[] }) {
                 aria-pressed={inList}
                 data-testid="hero-watchlist"
                 className={cn(
-                  "flex h-12 w-12 items-center justify-center rounded-full border backdrop-blur-xl transition",
+                  "flex h-12 w-[150px] items-center justify-center gap-2 rounded-full border px-5 text-[15px] font-semibold backdrop-blur-xl transition",
                   inList
                     ? "border-amber-300/40 bg-amber-400 text-black hover:bg-amber-300"
                     : "border-white/15 bg-white/10 text-white hover:bg-white/20"
                 )}
               >
                 {inList ? <Check className="h-5 w-5" aria-hidden="true" /> : <Plus className="h-5 w-5" aria-hidden="true" />}
+                {inList ? "In My List" : "Add to List"}
               </button>
               {hasTrailer ? (
                 <button

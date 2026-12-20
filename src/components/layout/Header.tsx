@@ -10,6 +10,7 @@ import {
   Info,
   LogIn,
   MonitorPlay,
+  PartyPopper,
   RefreshCw,
   Search,
   Settings,
@@ -61,7 +62,7 @@ export function Header() {
       { key: "movies", href: "/browse/movies", label: "Movies", icon: Clapperboard },
       { key: "shows", href: "/browse/tv", label: "Shows", icon: Tv },
       { key: "library", href: "/library", label: "My List", icon: Bookmark },
-      { key: "lines", href: "/lines", label: "Free IPTV", icon: MonitorPlay },
+      { key: "party", href: "/parties", label: "Watch Party", icon: PartyPopper },
       { key: "divider", divider: true },
       { key: "search", href: "/search", icon: Search, iconOnly: true, ariaLabel: "Search" },
       {
@@ -170,7 +171,7 @@ export function Header() {
             </div>
             <MenuLink href="/settings" icon={Settings} label="Settings" onClick={() => setMenuOpen(false)} />
             <MenuLink href="/library" icon={Bookmark} label="My List" onClick={() => setMenuOpen(false)} />
-            <MenuLink href="/lines" icon={MonitorPlay} label="Free IPTV" onClick={() => setMenuOpen(false)} />
+            <MenuLink href="/parties" icon={PartyPopper} label="Watch Party" onClick={() => setMenuOpen(false)} />
             <MenuLink href="/about" icon={Info} label="About" onClick={() => setMenuOpen(false)} />
             <div className="my-1.5 h-px bg-white/10" />
             {user ? (
