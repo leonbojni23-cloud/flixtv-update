@@ -10,8 +10,6 @@ import type { CatalogItem, MediaType } from "@/lib/types";
 
 const SORT_OPTIONS = [
   { value: "popular", label: "Popular" },
-  { value: "rating", label: "Rating" },
-  { value: "votes", label: "Votes" },
   { value: "newest", label: "Newest" },
 ] as const;
 const RATING_OPTIONS = [
@@ -28,7 +26,7 @@ const VOTE_OPTIONS = [
 ] as const;
 
 type SortValue = (typeof SORT_OPTIONS)[number]["value"];
-type TypeFilter = "all" | MediaType;
+type TypeFilter = MediaType;
 
 interface BrowseViewProps {
   heading: string;
@@ -48,7 +46,7 @@ function normalizeSort(raw?: string): SortValue {
   return SORT_OPTIONS.some((option) => option.value === raw) ? (raw as SortValue) : "popular";
 }
 function normalizeType(raw?: string): TypeFilter {
-  return raw === "movie" || raw === "tv" ? raw : "all";
+  return raw === "tv" ? "tv" : "movie";
 }
 function availableYears(): string[] {
   const currentYear = new Date().getFullYear();
@@ -80,12 +78,6 @@ export function BrowseView({
 }: BrowseViewProps) {
   const router = useRouter();
   const sentinelRef = useRef<HTMLDivElement>(null);
-  const genreChoices = useMemo(() => {
-    const source = showTypeFilter
-      ? [...MOVIE_GENRES, ...TV_GENRES]
-      : heading.toLowerCase().includes("tv") ? TV_GENRES : MOVIE_GENRES;
-    return source.filter((value, index, all) => all.findIndex((item) => item.id === value.id) === index);
-  }, [heading, showTypeFilter]);
   const years = useMemo(availableYears, []);
 
   const [genre, setGenre] = useState(initialGenre || "all");
@@ -101,8 +93,14 @@ export function BrowseView({
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
+  const [surpriseItem, setSurpriseItem] = useState<CatalogItem | null>(null);
+  const [surprising, setSurprising] = useState(false);
 
   const mediaType = showTypeFilter ? typeFilter : heading.toLowerCase().includes("tv") ? "tv" : "movie";
+  const genreChoices = useMemo(() => {
+    const source = mediaType === "tv" ? TV_GENRES : MOVIE_GENRES;
+    return source;
+  }, [mediaType]);
   const buildQuery = useCallback((pageNumber: number) => {
     const params = new URLSearchParams({ mediaType, page: String(pageNumber), limit: "20", sort, region: "AL" });
     if (genre !== "all") params.set("genre", genre);
@@ -119,6 +117,7 @@ export function BrowseView({
     setLoading(true);
     setLoadingMore(false);
     setError("");
+    setSurpriseItem(null);
     setPage(1);
     setTotalPages(1);
     setResults([]);
@@ -192,16 +191,47 @@ export function BrowseView({
     setSort("popular");
     setRating("all");
     setVotes("all");
-    setTypeFilter("all");
+    setTypeFilter("movie");
+    setSurpriseItem(null);
   };
-  const hasActiveFilters = genre !== "all" || year !== "all" || sort !== "popular" || rating !== "all" || votes !== "all" || (showTypeFilter && typeFilter !== "all");
-  const surpriseMe = () => {
-    if (!results.length) return;
-    router.push(detailHref(results[Math.floor(Math.random() * results.length)]));
+  const hasActiveFilters = genre !== "all" || year !== "all" || sort !== "popular" || rating !== "all" || votes !== "all" || (showTypeFilter && typeFilter !== "movie");
+  const surpriseMe = async () => {
+    if (loading || surprising) return;
+    setSurprising(true);
+    setSurpriseItem(null);
+    setError("");
+    const fetchPool = async (minimumRating: number, minimumVotes: number, pageCount: number) => {
+      const pages = Array.from({ length: pageCount }, (_, index) => index + 1);
+      const responses = await Promise.all(pages.map(async (pageNumber) => {
+        const params = new URLSearchParams(buildQuery(pageNumber));
+        params.set("sort", "rating");
+        params.set("rating", String(Math.max(Number(rating) || 0, minimumRating)));
+        params.set("votes", String(Math.max(Number(votes) || 0, minimumVotes)));
+        const response = await fetch("/api/discover?" + params.toString());
+        if (!response.ok) throw new Error("Could not find a surprise title. Try again.");
+        return response.json() as Promise<{ results?: CatalogItem[] }>;
+      }));
+      return uniqueItems(responses.flatMap((response) => response.results || []));
+    };
+    try {
+      let pool = await fetchPool(7, 250, 3);
+      if (!pool.length) pool = await fetchPool(6.4, 75, 2);
+      if (!pool.length) throw new Error("No suitable title found with these filters. Remove one filter and try again.");
+      pool.sort((a, b) =>
+        (b.vote_average || 0) - (a.vote_average || 0)
+        || (b.vote_count || 0) - (a.vote_count || 0)
+        || (b.popularity || 0) - (a.popularity || 0)
+      );
+      const shortlist = pool.slice(0, Math.min(12, pool.length));
+      setSurpriseItem(shortlist[Math.floor(Math.random() * shortlist.length)]);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not choose a title.");
+    } finally {
+      setSurprising(false);
+    }
   };
   const providerLogo = provider?.logo_path ? tmdbImage(provider.logo_path, "w154") : null;
   const tabs: { value: TypeFilter; label: string }[] = [
-    { value: "all", label: "All" },
     { value: "movie", label: "Movies" },
     { value: "tv", label: "TV Shows" },
   ];
@@ -222,24 +252,26 @@ export function BrowseView({
           </div>
         ) : <h1 className="bf-page-title">{heading}</h1>}
 
+        {showTypeFilter ? (
+          <div className="bf-provider-tabs" role="tablist" aria-label="Media type">
+            {tabs.map((tab) => (
+              <button
+                key={tab.value}
+                type="button"
+                role="tab"
+                aria-selected={typeFilter === tab.value}
+                data-testid={`type-tab-${tab.value}`}
+                onClick={() => { setTypeFilter(tab.value); setSurpriseItem(null); }}
+                className={cn("bf-provider-tab", typeFilter === tab.value && "active")}
+              >{tab.label}</button>
+            ))}
+          </div>
+        ) : null}
+
         <div className="bf-filterbar" aria-label="Browse filters">
-          {showTypeFilter ? (
-            <div className="bf-provider-tabs" role="tablist" aria-label="Media type">
-              {tabs.map((tab) => (
-                <button
-                  key={tab.value}
-                  type="button"
-                  role="tab"
-                  aria-selected={typeFilter === tab.value}
-                  data-testid={`type-tab-${tab.value}`}
-                  onClick={() => setTypeFilter(tab.value)}
-                  className={cn("bf-provider-tab", typeFilter === tab.value && "active")}
-                >{tab.label}</button>
-              ))}
-            </div>
-          ) : null}
-          <button type="button" data-testid="surprise-me" onClick={surpriseMe} disabled={!results.length || loading} className="bf-filter-action">
-            <Shuffle className="h-4 w-4" aria-hidden="true" /> <span>Surprise me</span>
+          <button type="button" data-testid="surprise-me" onClick={surpriseMe} disabled={!results.length || loading || surprising} className={cn("bf-filter-action", surprising && "is-active")}>
+            <Shuffle className={cn("h-4 w-4", surprising && "animate-spin")} aria-hidden="true" />
+            <span>{surprising ? "Choosing…" : "Surprise me"}</span>
           </button>
           <select aria-label="Genre" data-testid="filter-genre" className="bf-filter-select" value={genre} onChange={(event) => setGenre(event.target.value)}>
             <option value="all">Genre</option>
@@ -271,6 +303,23 @@ export function BrowseView({
         </div>
 
         {error ? <p role="status" className="bf-browse-error">{error}</p> : null}
+        {surpriseItem ? (
+          <article className="bf-surprise-pick" data-testid="surprise-result">
+            {tmdbImage(surpriseItem.poster_path, "w342") ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={tmdbImage(surpriseItem.poster_path, "w342") || ""} alt="" loading="lazy" />
+            ) : null}
+            <div className="bf-surprise-pick-copy">
+              <span className="bf-surprise-pick-kicker">YOUR PICK</span>
+              <strong className="bf-surprise-pick-title">{surpriseItem.title}</strong>
+              <span className="bf-surprise-pick-meta">
+                {[surpriseItem.media_type === "tv" ? "TV Series" : "Movie", (surpriseItem.release_date || surpriseItem.first_air_date || "").slice(0, 4), surpriseItem.vote_average ? "★ " + surpriseItem.vote_average.toFixed(1) : ""].filter(Boolean).join(" · ")}
+              </span>
+              {surpriseItem.overview ? <p>{surpriseItem.overview}</p> : null}
+              <button type="button" className="bf-surprise-pick-open" onClick={() => router.push(detailHref(surpriseItem))}>Open title</button>
+            </div>
+          </article>
+        ) : null}
         {results.length ? (
           <div className="bf-grid" data-testid="browse-grid">
             {results.map((item) => (
