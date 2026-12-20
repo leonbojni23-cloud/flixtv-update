@@ -132,7 +132,9 @@ export function CanvasBackground() {
           key={index}
           aria-hidden="true"
           className={"flxtv-ambient-artwork absolute " + (src && activeArtwork === index ? "is-active" : "")}
-          style={src ? { backgroundImage: 'url("' + src.replace(/["\\]/g, "\\      <div className="flxtv-ambient-artwork absolute" />
+          style={src ? { backgroundImage: `url("${src}")` } : undefined}
+        />
+      ))}
       <div className="flxtv-ambient-palette absolute inset-0" />") + '")' } : undefined}
         />
       ))}
