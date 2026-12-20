@@ -6,7 +6,7 @@ import { PROVIDERS } from "@/lib/constants";
 import { Row } from "@/components/ui/Row";
 import type { Provider } from "@/lib/types";
 
-/** Compact service tiles with one consistently sized, full-tile brand logo. */
+/** Service tiles use one fixed 80px geometry and the same canonical logo source on every device. */
 export function ProviderRow({ providers }: { providers: Provider[] }) {
   return (
     <Row title="Browse by service" testId="row-providers" scrollerClassName="gap-3 md:gap-4">
@@ -15,8 +15,11 @@ export function ProviderRow({ providers }: { providers: Provider[] }) {
           (provider.provider_id != null && candidate.provider_id === provider.provider_id) ||
           candidate.slug === provider.slug
         );
-        const logo = tmdbImage(provider.logo_path, "w185");
-        const fallbackLogo = tmdbImage(fallbackProvider?.logo_path, "w185");
+
+        // Prefer the curated provider artwork so the logo asset does not vary with
+        // regional TMDB responses or cached provider metadata between clients.
+        const logo = tmdbImage(fallbackProvider?.logo_path || provider.logo_path, "w185");
+        const fallbackLogo = tmdbImage(provider.logo_path, "w185");
         const initialLogo = logo || fallbackLogo;
 
         return (
@@ -24,11 +27,19 @@ export function ProviderRow({ providers }: { providers: Provider[] }) {
             key={provider.provider_id ?? provider.slug}
             href={`/browse/provider/${provider.slug}`}
             data-testid={`provider-${provider.slug}`}
-            className="group/p flex w-[80px] shrink-0 flex-col items-center gap-2"
+            className="group/p flex shrink-0 flex-col items-center gap-2"
+            style={{ width: 80, minWidth: 80, flex: "0 0 80px" }}
           >
             <span
-              className="relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-[20px] border border-white/10 shadow-[0_8px_24px_rgba(0,0,0,0.2)] transition duration-300 group-hover/p:-translate-y-1 group-hover/p:scale-105"
-              style={{ background: `linear-gradient(145deg, ${provider.color}35, rgba(255,255,255,0.055))` }}
+              className="relative flex shrink-0 items-center justify-center overflow-hidden rounded-[20px] border border-white/10 shadow-[0_8px_24px_rgba(0,0,0,0.2)] transition duration-300 group-hover/p:-translate-y-1 group-hover/p:scale-105"
+              style={{
+                width: 80,
+                height: 80,
+                minWidth: 80,
+                minHeight: 80,
+                flex: "0 0 80px",
+                background: `linear-gradient(145deg, ${provider.color}35, rgba(255,255,255,0.055))`,
+              }}
             >
               {initialLogo ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -36,7 +47,8 @@ export function ProviderRow({ providers }: { providers: Provider[] }) {
                   alt={provider.name}
                   loading="lazy"
                   decoding="async"
-                  className="relative z-10 h-full w-full object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.16)]"
+                  className="relative z-10 block object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.16)]"
+                  style={{ width: 80, height: 80, maxWidth: 80, maxHeight: 80, objectFit: "contain" }}
                   src={initialLogo}
                   onError={(event) => {
                     const image = event.currentTarget;
@@ -58,7 +70,10 @@ export function ProviderRow({ providers }: { providers: Provider[] }) {
                 {initials(provider.name)}
               </span>
             </span>
-            <span className="w-full truncate text-center text-[11px] font-medium text-white/70 group-hover/p:text-white">
+            <span
+              className="truncate text-center text-[11px] font-medium text-white/70 group-hover/p:text-white"
+              style={{ width: 80, maxWidth: 80 }}
+            >
               {provider.name}
             </span>
           </Link>
