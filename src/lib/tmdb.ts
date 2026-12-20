@@ -375,7 +375,7 @@ export async function getWatchProviders(region = "AL"): Promise<Provider[]> {
             provider_id: id,
             slug: providerSlug(name),
             name,
-            logo_path: nullablePath(raw.logo_path) || "",
+            logo_path: nullablePath(raw.logo_path) || fallback?.logo_path || "",
             color: fallback?.color || "#536174",
             priority: typeof raw.display_priority === "number" ? numeric(raw.display_priority) : 999,
           });
