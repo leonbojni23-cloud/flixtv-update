@@ -1276,15 +1276,18 @@ input[type="search"]::-webkit-search-cancel-button {
   inset: -15%;
   width: 130%;
   height: 130%;
-  background-image: var(--flxtv-hero-artwork);
   background-position: center 28%;
   background-repeat: no-repeat;
   background-size: cover;
   filter: blur(112px) saturate(1.65) brightness(.42);
-  opacity: .38;
+  opacity: 0;
   transform: scale(1.08);
-  transition: opacity 1s ease, filter 1s ease;
+  transition: opacity 4.8s cubic-bezier(.22,.61,.36,1), filter 4.8s ease;
+  pointer-events: none;
   will-change: opacity;
+}
+.flxtv-ambient-artwork.is-active {
+  opacity: .38;
 }
 .flxtv-ambient-palette {
   background-image:
@@ -1292,9 +1295,9 @@ input[type="search"]::-webkit-search-cancel-button {
     radial-gradient(ellipse at 14% 62%, var(--flxtv-hero-color-2) 0%, transparent 53%),
     radial-gradient(ellipse at 66% 91%, var(--flxtv-hero-color-3) 0%, transparent 51%);
   transition:
-    --flxtv-hero-color-1 1.35s ease,
-    --flxtv-hero-color-2 1.55s ease,
-    --flxtv-hero-color-3 1.75s ease;
+    --flxtv-hero-color-1 4.8s cubic-bezier(.22,.61,.36,1),
+    --flxtv-hero-color-2 5.2s cubic-bezier(.22,.61,.36,1),
+    --flxtv-hero-color-3 5.6s cubic-bezier(.22,.61,.36,1);
 }
 @media (max-width: 767px) {
   .flxtv-ambient-artwork {
