@@ -556,20 +556,73 @@ input[type="search"]::-webkit-search-cancel-button {
   box-shadow: 0 0 12px 1px rgba(255,255,255,.12);
 }
 
-/* Legacy translucent utility controls, resized to the current Play button dimensions. */
-.v3-hero-utility {
+/* Original FLIXTV Hero controls: two circular icon buttons inside one glass capsule. */
+.v3-hero-utility-group {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  height: 56px;
+  padding: 0 5px;
   border: 1px solid rgba(255,255,255,.23);
+  border-radius: 999px;
   background: rgba(255,255,255,.13);
   -webkit-backdrop-filter: blur(20px) saturate(145%);
   backdrop-filter: blur(20px) saturate(145%);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.15), 0 5px 22px rgba(0,0,0,.13);
 }
-.v3-hero-utility:hover {
-  background: rgba(255,255,255,.19);
+.v3-hero-utility-button {
+  display: grid;
+  flex: 0 0 52px;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #fff;
+  -webkit-tap-highlight-color: transparent;
+  transition: background .18s ease, color .18s ease;
 }
-.v3-hero-utility.is-saved {
-  border-color: rgba(217,241,176,.48);
+.v3-hero-utility-button:hover {
+  background: rgba(255,255,255,.10);
 }
-.v3-hero-utility.is-saved svg {
+.v3-hero-utility-button:active {
+  background: rgba(255,255,255,.16);
+}
+.v3-hero-utility-button.is-saved svg {
   color: #d9f1b0;
+}
+.v3-hero-utility-divider {
+  display: block;
+  flex: 0 0 1px;
+  width: 1px;
+  height: 27px;
+  background: rgba(255,255,255,.27);
+}
+@media (max-width: 760px) {
+  .v3-hero-utility-group {
+    height: 48px;
+    padding: 0 2px;
+    border-color: rgba(255,255,255,.19);
+    background: rgba(255,255,255,.105);
+    -webkit-backdrop-filter: blur(14px) saturate(135%);
+    backdrop-filter: blur(14px) saturate(135%);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 4px 14px rgba(0,0,0,.12);
+  }
+  .v3-hero-utility-button {
+    flex-basis: 39px;
+    width: 39px;
+    height: 44px;
+  }
+  .v3-hero-utility-divider {
+    height: 22px;
+  }
+}
+@media (max-width: 370px) {
+  .v3-hero-utility-button {
+    flex-basis: 36px;
+    width: 36px;
+  }
 }
