@@ -12,17 +12,39 @@ interface Star {
   sp: number;
 }
 
-const ORBS = [
-  { x: 0.12, y: 0.18, r: 0.5, c: [252, 211, 77], a: 0.04, px: 0.0, py: 0.3 },
-  { x: 0.88, y: 0.22, r: 0.55, c: [59, 130, 246], a: 0.04, px: 1.2, py: 0.0 },
-  { x: 0.5, y: 0.95, r: 0.6, c: [168, 85, 247], a: 0.035, px: 2.4, py: 1.4 },
-  { x: 0.3, y: 0.7, r: 0.4, c: [251, 146, 60], a: 0.025, px: 0.7, py: 2.1 },
-];
+interface PaletteColor {
+  r: number;
+  g: number;
+  b: number;
+}
 
-/** Animated deep-space canvas that sits behind the whole app (like the reference site). */
+interface HeroPaletteEvent {
+  r?: number;
+  g?: number;
+  b?: number;
+  colors?: PaletteColor[];
+}
+
+const DEFAULT_COLOR: PaletteColor = { r: 108, g: 112, b: 130 };
+const STAR_COUNT = 108;
+const FRAME_INTERVAL = 1000 / 30;
+
+/**
+ * Full-app ambient background. Artwork colors are painted as low-opacity
+ * radial washes, so the effect stays GPU-light and does not cover page content.
+ */
 export function CanvasBackground() {
   const ref = useRef<HTMLCanvasElement>(null);
-  const paletteRef = useRef({ r: 108, g: 112, b: 130 });
+  const paletteRef = useRef<PaletteColor[]>([
+    { ...DEFAULT_COLOR },
+    { ...DEFAULT_COLOR },
+    { ...DEFAULT_COLOR },
+  ]);
+  const targetPaletteRef = useRef<PaletteColor[]>([
+    { ...DEFAULT_COLOR },
+    { ...DEFAULT_COLOR },
+    { ...DEFAULT_COLOR },
+  ]);
   const { settings } = useSettings();
 
   useEffect(() => {
@@ -31,62 +53,93 @@ export function CanvasBackground() {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    let w = 0;
-    let h = 0;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const stars: Star[] = Array.from({ length: 150 }, () => ({
+    let width = 0;
+    let height = 0;
+    let lastDrawAt = 0;
+    const reduceMotion =
+      settings.reduceMotion ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // A restrained backing resolution avoids wasting pixels on a decorative layer,
+    // especially on high-DPI phones and TV hardware.
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.35);
+    const stars: Star[] = Array.from({ length: STAR_COUNT }, () => ({
       x: Math.random(),
       y: Math.random(),
-      r: Math.random() * 1.25 + 0.2,
-      a: Math.random() * 0.55 + 0.12,
+      r: Math.random() * 1.1 + 0.2,
+      a: Math.random() * 0.42 + 0.1,
       tw: Math.random() * Math.PI * 2,
       sp: 0.12 + Math.random() * 0.55,
     }));
 
     const resize = () => {
-      w = canvas.clientWidth || window.innerWidth;
-      h = canvas.clientHeight || window.innerHeight;
-      canvas.width = Math.max(1, Math.floor(w * dpr));
-      canvas.height = Math.max(1, Math.floor(h * dpr));
+      width = canvas.clientWidth || window.innerWidth;
+      height = canvas.clientHeight || window.innerHeight;
+      canvas.width = Math.max(1, Math.floor(width * dpr));
+      canvas.height = Math.max(1, Math.floor(height * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
 
-    const draw = (t: number) => {
+    const drawGlow = (
+      color: PaletteColor,
+      x: number,
+      y: number,
+      radius: number,
+      opacity: number
+    ) => {
+      const centerX = width * x;
+      const centerY = height * y;
+      const gradient = ctx.createRadialGradient(
+        centerX, centerY, 0,
+        centerX, centerY, radius
+      );
+      gradient.addColorStop(0, \`rgba(\${color.r},\${color.g},\${color.b},\${opacity})\`);
+      gradient.addColorStop(0.42, \`rgba(\${color.r},\${color.g},\${color.b},\${opacity * 0.34})\`);
+      gradient.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, width, height);
+    };
+
+    const draw = (time: number, immediate = false) => {
+      const elapsed = lastDrawAt
+        ? Math.max(1, Math.min(time - lastDrawAt, 120))
+        : FRAME_INTERVAL;
+      lastDrawAt = time;
+
+      // Smoothly blend to the active artwork palette instead of snapping colors.
+      const blend = immediate || reduceMotion
+        ? 1
+        : 1 - Math.exp(-elapsed / 620);
+      paletteRef.current = paletteRef.current.map((color, index) => {
+        const target = targetPaletteRef.current[index];
+        return {
+          r: Math.round(color.r + (target.r - color.r) * blend),
+          g: Math.round(color.g + (target.g - color.g) * blend),
+          b: Math.round(color.b + (target.b - color.b) * blend),
+        };
+      });
+
       ctx.globalCompositeOperation = "source-over";
       ctx.globalAlpha = 1;
       ctx.fillStyle = "#05060b";
-      ctx.fillRect(0, 0, w, h);
+      ctx.fillRect(0, 0, width, height);
 
-      ctx.globalCompositeOperation = "lighter";
-      for (const o of ORBS) {
-        const cx = (o.x + Math.sin(t * 0.00005 + o.px) * 0.07) * w;
-        const cy = (o.y + Math.cos(t * 0.00004 + o.py) * 0.06) * h;
-        const rad = o.r * Math.max(w, h);
-        const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, rad);
-        g.addColorStop(0, `rgba(${o.c[0]},${o.c[1]},${o.c[2]},${o.a})`);
-        g.addColorStop(0.55, `rgba(${o.c[0]},${o.c[1]},${o.c[2]},${o.a * 0.35})`);
-        g.addColorStop(1, "rgba(0,0,0,0)");
-        ctx.fillStyle = g;
-        ctx.fillRect(0, 0, w, h);
-      }
-
-      const palette = paletteRef.current;
+      // Only the active hero artwork supplies these hues. Their low opacity
+      // keeps the app dark and cinematic while tinting the entire fixed backdrop.
+      const [primary, secondary, tertiary] = paletteRef.current;
+      const spread = Math.max(width, height);
       ctx.globalCompositeOperation = "screen";
-      const glowRadius = Math.max(w, h) * 0.78;
-      const heroGlow = ctx.createRadialGradient(w * 0.74, h * 0.30, 0, w * 0.74, h * 0.30, glowRadius);
-      heroGlow.addColorStop(0, `rgba(${palette.r},${palette.g},${palette.b},0.075)`);
-      heroGlow.addColorStop(0.48, `rgba(${palette.r},${palette.g},${palette.b},0.028)`);
-      heroGlow.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = heroGlow;
-      ctx.fillRect(0, 0, w, h);
+      drawGlow(primary, 0.77, 0.22, spread * 0.76, 0.078);
+      drawGlow(secondary, 0.13, 0.62, spread * 0.58, 0.034);
+      drawGlow(tertiary, 0.63, 0.91, spread * 0.55, 0.025);
 
-      for (const s of stars) {
-        const twinkle = 0.55 + 0.45 * Math.sin(t * 0.0012 * s.sp + s.tw);
-        const y = ((s.y + t * 0.0000045 * s.sp) % 1) * h;
-        ctx.globalAlpha = s.a * twinkle;
+      ctx.globalCompositeOperation = "source-over";
+      for (const star of stars) {
+        const twinkle = 0.58 + 0.42 * Math.sin(time * 0.0012 * star.sp + star.tw);
+        const y = ((star.y + time * 0.0000045 * star.sp) % 1) * height;
+        ctx.globalAlpha = star.a * twinkle;
         ctx.fillStyle = "#ffffff";
         ctx.beginPath();
-        ctx.arc(s.x * w, y, s.r, 0, Math.PI * 2);
+        ctx.arc(star.x * width, y, star.r, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.globalAlpha = 1;
@@ -94,44 +147,71 @@ export function CanvasBackground() {
     };
 
     const onHeroPalette = (event: Event) => {
-      const detail = (event as CustomEvent<{ r?: number; g?: number; b?: number }>).detail;
+      const detail = (event as CustomEvent<HeroPaletteEvent>).detail;
       if (!detail) return;
-      const values = [detail.r, detail.g, detail.b];
-      if (values.some((value) => typeof value !== "number" || !Number.isFinite(value))) return;
-      paletteRef.current = {
-        r: Math.max(0, Math.min(255, Math.round(detail.r!))),
-        g: Math.max(0, Math.min(255, Math.round(detail.g!))),
-        b: Math.max(0, Math.min(255, Math.round(detail.b!))),
-      };
-      if (settings.reduceMotion) draw(performance.now());
+
+      const rawColors = Array.isArray(detail.colors) && detail.colors.length
+        ? detail.colors.slice(0, 3)
+        : typeof detail.r === "number" &&
+            typeof detail.g === "number" &&
+            typeof detail.b === "number"
+          ? [{ r: detail.r, g: detail.g, b: detail.b }]
+          : [];
+
+      const validColors = rawColors.filter((color) =>
+        color &&
+        Number.isFinite(color.r) &&
+        Number.isFinite(color.g) &&
+        Number.isFinite(color.b)
+      );
+      if (!validColors.length) return;
+
+      const clampColor = (color: PaletteColor): PaletteColor => ({
+        r: Math.max(0, Math.min(255, Math.round(color.r))),
+        g: Math.max(0, Math.min(255, Math.round(color.g))),
+        b: Math.max(0, Math.min(255, Math.round(color.b))),
+      });
+      const colors = validColors.map(clampColor);
+      const primary = colors[0];
+      targetPaletteRef.current = [
+        primary,
+        colors[1] || primary,
+        colors[2] || colors[1] || primary,
+      ];
+
+      if (reduceMotion) {
+        paletteRef.current = targetPaletteRef.current.map((color) => ({ ...color }));
+        draw(performance.now(), true);
+      }
     };
+
     window.addEventListener("flxtv:hero-palette", onHeroPalette);
-
     resize();
-    draw(0);
+    draw(performance.now(), true);
 
-    let raf = 0;
-    const reduce =
-      settings.reduceMotion ||
-      (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-    if (!reduce) {
-      const loop = (t: number) => {
-        draw(t);
-        raf = requestAnimationFrame(loop);
+    let animationFrame = 0;
+    if (!reduceMotion) {
+      let previousFrame = 0;
+      const loop = (time: number) => {
+        if (!previousFrame || time - previousFrame >= FRAME_INTERVAL) {
+          previousFrame = time;
+          draw(time);
+        }
+        animationFrame = window.requestAnimationFrame(loop);
       };
-      raf = requestAnimationFrame(loop);
+      animationFrame = window.requestAnimationFrame(loop);
     }
 
-    const ro = new ResizeObserver(() => {
+    const observer = new ResizeObserver(() => {
       resize();
       draw(performance.now());
     });
-    ro.observe(canvas);
+    observer.observe(canvas);
 
     return () => {
-      cancelAnimationFrame(raf);
+      window.cancelAnimationFrame(animationFrame);
       window.removeEventListener("flxtv:hero-palette", onHeroPalette);
-      ro.disconnect();
+      observer.disconnect();
     };
   }, [settings.reduceMotion]);
 
