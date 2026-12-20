@@ -1248,3 +1248,67 @@ input[type="search"]::-webkit-search-cancel-button {
   .bf-filter-chip { min-width: 88px; height: 38px; padding-inline: 9px; }
   .bf-surprise-button { height: 38px; min-height: 38px; padding-inline: 11px; }
 }
+
+
+/* Artwork-driven color wash behind every page, controlled by the active Hero slide. */
+@property --flxtv-hero-color-1 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: rgba(108, 112, 130, .19);
+}
+@property --flxtv-hero-color-2 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: rgba(108, 112, 130, .125);
+}
+@property --flxtv-hero-color-3 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: rgba(108, 112, 130, .09);
+}
+:root {
+  --flxtv-hero-artwork: none;
+  --flxtv-hero-color-1: rgba(108, 112, 130, .19);
+  --flxtv-hero-color-2: rgba(108, 112, 130, .125);
+  --flxtv-hero-color-3: rgba(108, 112, 130, .09);
+}
+.flxtv-ambient-artwork {
+  inset: -15%;
+  width: 130%;
+  height: 130%;
+  background-image: var(--flxtv-hero-artwork);
+  background-position: center 28%;
+  background-repeat: no-repeat;
+  background-size: cover;
+  filter: blur(112px) saturate(1.65) brightness(.42);
+  opacity: .38;
+  transform: scale(1.08);
+  transition: opacity 1s ease, filter 1s ease;
+  will-change: opacity;
+}
+.flxtv-ambient-palette {
+  background-image:
+    radial-gradient(ellipse at 78% 19%, var(--flxtv-hero-color-1) 0%, transparent 58%),
+    radial-gradient(ellipse at 14% 62%, var(--flxtv-hero-color-2) 0%, transparent 53%),
+    radial-gradient(ellipse at 66% 91%, var(--flxtv-hero-color-3) 0%, transparent 51%);
+  transition:
+    --flxtv-hero-color-1 1.35s ease,
+    --flxtv-hero-color-2 1.55s ease,
+    --flxtv-hero-color-3 1.75s ease;
+}
+@media (max-width: 767px) {
+  .flxtv-ambient-artwork {
+    inset: -18%;
+    width: 136%;
+    height: 136%;
+    background-position: center 30%;
+    filter: blur(88px) saturate(1.55) brightness(.38);
+    opacity: .34;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flxtv-ambient-artwork,
+  .flxtv-ambient-palette {
+    transition: none;
+  }
+}
