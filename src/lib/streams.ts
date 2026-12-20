@@ -1,104 +1,30 @@
 import type { MediaType } from "./types";
 
-/**
- * Demo stream provider.
- *
- * The reference site pointed its player at third-party embed iframes. This
- * clone intentionally ships only legal demo streams (public test videos from
- * Mux test-streams, W3C media and Unified Streaming demos). Replace the URLs
- * below with your own licensed sources — the player, source picker, 4K toggle
- * and watch party keep working unchanged.
- */
-
-export interface StreamSource {
-  id: string;
-  name: string;
-  url: string;
-  kind: "hls" | "mp4";
-  quality: string;
-  note: string;
-  ultra4k?: boolean;
-}
-
-interface DemoStream {
-  url: string;
-  kind: "hls" | "mp4";
-  quality: string;
-  note: string;
-}
-
-/** Deterministic server list (same on every title so "Server 1" is always HLS, etc.). */
-const BASE_STREAMS: DemoStream[] = [
-  {
-    url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
-    kind: "hls",
-    quality: "1080p",
-    note: "HLS adaptive stream · Big Buck Bunny (Mux test stream)",
-  },
-  {
-    url: "https://media.w3.org/2010/05/bunny/trailer.mp4",
-    kind: "mp4",
-    quality: "HD",
-    note: "MP4 · Big Buck Bunny trailer (Blender Foundation)",
-  },
-  {
-    url: "https://test-streams.mux.dev/pts_shift/master.m3u8",
-    kind: "hls",
-    quality: "Auto",
-    note: "HLS multi-variant test stream (Mux)",
-  },
-  {
-    url: "https://media.w3.org/2010/05/sintel/trailer.mp4",
-    kind: "mp4",
-    quality: "HD",
-    note: "MP4 · Sintel trailer (Blender Foundation)",
-  },
-  {
-    url: "https://test-streams.mux.dev/tos_ismc/main.m3u8",
-    kind: "hls",
-    quality: "1080p",
-    note: "HLS adaptive stream · Tears of Steel (Mux test stream)",
-  },
-];
-
-const ULTRA_4K: DemoStream = {
-  url: "https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8",
-  kind: "hls",
-  quality: "4K UHD",
-  note: "4K UHD demo stream · Tears of Steel (Unified Streaming)",
-};
-
-export function getSources(opts: {
+export function buildBingeApiUrl(options: {
   mediaType: MediaType;
   id: number;
   season?: number;
   episode?: number;
-  ultra4k?: boolean;
-}): StreamSource[] {
-  const base: StreamSource[] = BASE_STREAMS.map((s, i) => ({
-    id: `server-${i + 1}`,
-    name: `Server ${i + 1}`,
-    url: s.url,
-    kind: s.kind,
-    quality: s.quality,
-    note: s.note,
-  }));
-  if (opts.ultra4k) {
-    return [
-      {
-        id: "ultra-4k",
-        name: "Server 1 · 4K",
-        url: ULTRA_4K.url,
-        kind: ULTRA_4K.kind,
-        quality: ULTRA_4K.quality,
-        note: ULTRA_4K.note,
-        ultra4k: true,
-      },
-      ...base,
-    ];
+  subtitleLanguage?: string;
+  autoplayNext?: boolean;
+}): string {
+  const id = Number(options.id);
+  if (!Number.isInteger(id) || id <= 0) throw new Error("A valid TMDB title ID is required.");
+  const params = new URLSearchParams();
+  params.set("autoplay", "1");
+  params.set("theme", "dark");
+  params.set("color", "e50936");
+  params.set("bg", "08090d");
+  params.set("sub_lang", /^(albanian|shqip|sq)$/i.test(options.subtitleLanguage || "") ? "alb" : "en");
+  params.set("autonext", options.autoplayNext === false ? "0" : "1");
+  params.set("right_click", "0");
+  if (options.mediaType === "tv") {
+    const season = Number(options.season || 1);
+    const episode = Number(options.episode || 1);
+    if (!Number.isInteger(season) || season < 0 || !Number.isInteger(episode) || episode < 1) {
+      throw new Error("A valid season and episode are required for a TV show.");
+    }
+    return "https://bingeapi.st/embed/tv/" + id + "/" + season + "/" + episode + "?" + params.toString();
   }
-  return base;
+  return "https://bingeapi.st/embed/movie/" + id + "?" + params.toString();
 }
-
-export const DEMO_STREAM_NOTE =
-  "Demo streams use public test videos (Mux test streams / Blender open movies via W3C). Replace them in src/lib/streams.ts with your own licensed sources.";

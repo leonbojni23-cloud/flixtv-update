@@ -1,21 +1,22 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getPreview } from "@/lib/data";
+import { getMediaPreview } from "@/lib/tmdb";
+import type { MediaType } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-/** GET /api/media/preview?type=movie&id=1003596 → { trailerKey, logoPath, runtime, backdropPath, title } */
 export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams;
-  const typeParam = sp.get("type") || sp.get("mediaType") || "movie";
-  const type = typeParam === "tv" ? "tv" : "movie";
-  const id = parseInt(sp.get("id") || "", 10);
-
-  if (!Number.isFinite(id) || id <= 0) {
-    return NextResponse.json({ error: "A numeric id query parameter is required." }, { status: 400 });
+  const type: MediaType = sp.get("type") === "tv" || sp.get("mediaType") === "tv" ? "tv" : "movie";
+  const id = Number.parseInt(sp.get("id") || "", 10);
+  if (!Number.isInteger(id) || id <= 0) {
+    return NextResponse.json({ error: "A valid TMDB ID is required." }, { status: 400 });
   }
-  const preview = getPreview(type, id);
-  if (!preview) {
-    return NextResponse.json({ error: "Title not found in the local catalog." }, { status: 404 });
+  try {
+    const preview = await getMediaPreview(type, id);
+    if (!preview) return NextResponse.json({ error: "Title not found on TMDB." }, { status: 404 });
+    return NextResponse.json(preview, { headers: { "Cache-Control": "public, max-age=120, s-maxage=600" } });
+  } catch (error) {
+    console.error("[TMDB] Preview request failed:", error);
+    return NextResponse.json({ error: "TMDB preview is temporarily unavailable." }, { status: 503 });
   }
-  return NextResponse.json(preview, { headers: { "Cache-Control": "public, max-age=120" } });
 }

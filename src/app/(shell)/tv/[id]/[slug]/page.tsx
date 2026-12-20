@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { DetailView } from "@/components/detail/DetailView";
 import { JsonLd } from "@/components/ui/JsonLd";
-import { getDetail, getSimilar } from "@/lib/data";
+import { getSimilarItems, getTitleDetail } from "@/lib/tmdb";
 import { detailJsonLd, detailMetadata } from "@/lib/seo";
 
 interface PageProps {
@@ -10,26 +10,25 @@ interface PageProps {
 }
 
 function parseId(raw: string): number | null {
-  const n = Number(raw);
-  return Number.isFinite(n) && n > 0 ? Math.floor(n) : null;
+  const value = Number(raw);
+  return Number.isInteger(value) && value > 0 ? value : null;
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { id } = await params;
-  const num = parseId(id);
-  const detail = num ? getDetail("tv", num) : null;
+  const numericId = parseId(id);
+  const detail = numericId ? await getTitleDetail("tv", numericId) : null;
   if (!detail) return { title: { absolute: "TV Show Not Found | BoredFlix" } };
   return detailMetadata(detail);
 }
 
 export default async function TvDetailPage({ params }: PageProps) {
   const { id } = await params;
-  const num = parseId(id);
-  if (!num) notFound();
-  const detail = getDetail("tv", num);
+  const numericId = parseId(id);
+  if (!numericId) notFound();
+  const detail = await getTitleDetail("tv", numericId);
   if (!detail) notFound();
-  const similar = getSimilar("tv", num, 20);
-
+  const similar = await getSimilarItems("tv", numericId, 20);
   return (
     <>
       <JsonLd data={detailJsonLd(detail)} />

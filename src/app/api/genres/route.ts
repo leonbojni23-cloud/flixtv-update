@@ -1,11 +1,16 @@
 import { NextResponse } from "next/server";
-import { getGenresPayload } from "@/lib/data";
+import { getGenreLists } from "@/lib/tmdb";
 
 export const dynamic = "force-dynamic";
 
-/** GET /api/genres → { movie: [{id,name}], tv: [{id,name}] } */
 export async function GET() {
-  return NextResponse.json(getGenresPayload(), {
-    headers: { "Cache-Control": "public, max-age=3600" },
-  });
+  try {
+    const genres = await getGenreLists();
+    return NextResponse.json(genres, {
+      headers: { "Cache-Control": "public, max-age=3600, s-maxage=86400" },
+    });
+  } catch (error) {
+    console.error("[TMDB] Genre request failed:", error);
+    return NextResponse.json({ error: "TMDB genres are temporarily unavailable." }, { status: 503 });
+  }
 }

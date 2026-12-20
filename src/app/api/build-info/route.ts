@@ -1,9 +1,13 @@
 import { NextResponse } from "next/server";
-import { getBuildInfo } from "@/lib/data";
 
 export const dynamic = "force-dynamic";
 
-/** GET /api/build-info → { buildTime, buildDate, version } */
 export async function GET() {
-  return NextResponse.json(getBuildInfo(), { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json(
+    {
+      version: process.env.RAILWAY_GIT_COMMIT_SHA?.slice(0, 7) || "tmdb-live",
+      buildDate: new Date().toISOString(),
+    },
+    { headers: { "Cache-Control": "no-store" } }
+  );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Bookmark, Clock, History, LogIn, Play, Trash2 } from "lucide-react";
 import { useAuth, useLibrary, useUi } from "@/components/AppProviders";
 import { PosterCard, type PosterItem } from "@/components/ui/PosterCard";
@@ -59,12 +59,45 @@ export function LibraryView({
 
   const [tab, setTab] = useState<Tab>(() => normalizeTab(initialTab));
   const [confirmClear, setConfirmClear] = useState(false);
+  const [remoteLookup, setRemoteLookup] = useState<PosterItem[]>([]);
+
+  useEffect(() => {
+    if (!hydrated || !watched.length) return;
+    const known = new Set([...lookup, ...remoteLookup].map((item) => item.media_type + ":" + item.id));
+    const missing = watched
+      .map(parseHistoryKey)
+      .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry))
+      .filter((entry) => !known.has(entry.type + ":" + entry.id));
+    const ids = [...new Set(missing.map((entry) => entry.type + ":" + entry.id))].slice(0, 40);
+    if (!ids.length) return;
+    const controller = new AbortController();
+    fetch("/api/lookup?ids=" + encodeURIComponent(ids.join(",")), { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("TMDB lookup failed");
+        return response.json() as Promise<{ results?: PosterItem[] }>;
+      })
+      .then((data) => {
+        if (!Array.isArray(data.results)) return;
+        setRemoteLookup((current) => {
+          const merged = new Map(current.map((item) => [item.media_type + ":" + item.id, item]));
+          for (const item of data.results || []) merged.set(item.media_type + ":" + item.id, item);
+          return [...merged.values()];
+        });
+      })
+      .catch((error: unknown) => {
+        if ((error as { name?: string })?.name !== "AbortError") {
+          console.warn("[TMDB] Could not resolve viewing history titles.", error);
+        }
+      });
+    return () => controller.abort();
+  }, [hydrated, watched, lookup, remoteLookup]);
 
   const lookupMap = useMemo(() => {
     const map = new Map<string, PosterItem>();
-    for (const item of lookup) map.set(`${item.media_type}:${item.id}`, item);
+    for (const item of lookup) map.set(item.media_type + ":" + item.id, item);
+    for (const item of remoteLookup) map.set(item.media_type + ":" + item.id, item);
     return map;
-  }, [lookup]);
+  }, [lookup, remoteLookup]);
 
   const historyEntries = useMemo(() => {
     return watched

@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
 import { BrowseView } from "@/components/browse/BrowseView";
-import { getCatalogByType } from "@/lib/data";
+import { getBrowseItems } from "@/lib/tmdb";
 
 export const metadata: Metadata = {
   title: { absolute: "Watch TV Shows Online Free in HD | BoredFlix" },
-  description:
-    "Browse and watch TV shows online free in HD. Filter series by genre, year and rating and start streaming on BoredFlix.",
+  description: "Browse and watch TV shows online free in HD. Filter series by genre, year and rating and start streaming on BoredFlix.",
   alternates: { canonical: "/browse/tv" },
 };
 
@@ -15,13 +14,10 @@ interface PageProps {
 
 export default async function BrowseTvPage({ searchParams }: PageProps) {
   const sp = await searchParams;
-  const items = getCatalogByType("tv")
-    .slice()
-    .sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
-
+  const items = await getBrowseItems("tv", 4);
   return (
     <BrowseView
-      key={`${sp.sort || ""}|${sp.genre || ""}|${sp.year || ""}`}
+      key={(sp.sort || "") + "|" + (sp.genre || "") + "|" + (sp.year || "")}
       eyebrow="Browse"
       heading="TV Shows"
       subtitle="Binge-worthy series, limited events and returning favorites — find your next show and start watching."

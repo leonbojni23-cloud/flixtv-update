@@ -2,15 +2,15 @@ import type { Provider } from "./types";
 
 /* Streaming services shown in "Browse by service" (same set/order as the reference site). */
 export const PROVIDERS: Provider[] = [
-  { slug: "netflix", name: "Netflix", logo_path: "/rK1KljqmbvO9HQa1PBFLILWah72.png", color: "#e50914" },
-  { slug: "max", name: "HBO Max", logo_path: "/skypuy7SXuugIQeYg0IglmzoKaS.png", color: "#3d2bff" },
-  { slug: "disney", name: "Disney+", logo_path: "/5eZ872CghnHFLB1j8grszbrx0dx.png", color: "#0f3bd8" },
-  { slug: "prime", name: "Prime Video", logo_path: "/gMZdpavHmxFNnLpMHwVxfqeux2g.png", color: "#00a8e1" },
-  { slug: "hulu", name: "Hulu", logo_path: "/44uAnmSqvA4yBOdbPWN8YgQHjWm.png", color: "#1ce783" },
-  { slug: "apple", name: "Apple TV", logo_path: "/9icYBfYFcwgCbky5VdGUIKJ4C5i.png", color: "#6b7280" },
-  { slug: "paramount", name: "Paramount+", logo_path: "/4N4BMd0Mm0kHAmF7RZgL5lW3cwc.png", color: "#0064ff" },
-  { slug: "peacock", name: "Peacock", logo_path: "/a1UIdq5BrkcAxnxcUhFsNbXnxeu.png", color: "#f5b800" },
-  { slug: "crunchyroll", name: "Crunchyroll", logo_path: "/uFL3c4Cq8M6WoLymlC5Y8bmGytV.png", color: "#f47521" },
+  { provider_id: 8, slug: "netflix", name: "Netflix", logo_path: "/rK1KljqmbvO9HQa1PBFLILWah72.png", color: "#e50914" },
+  { provider_id: 1899, slug: "max", name: "HBO Max", logo_path: "/skypuy7SXuugIQeYg0IglmzoKaS.png", color: "#3d2bff" },
+  { provider_id: 337, slug: "disney", name: "Disney+", logo_path: "/5eZ872CghnHFLB1j8grszbrx0dx.png", color: "#0f3bd8" },
+  { provider_id: 9, slug: "prime", name: "Prime Video", logo_path: "/gMZdpavHmxFNnLpMHwVxfqeux2g.png", color: "#00a8e1" },
+  { provider_id: 15, slug: "hulu", name: "Hulu", logo_path: "/44uAnmSqvA4yBOdbPWN8YgQHjWm.png", color: "#1ce783" },
+  { provider_id: 350, slug: "apple", name: "Apple TV", logo_path: "/9icYBfYFcwgCbky5VdGUIKJ4C5i.png", color: "#6b7280" },
+  { provider_id: 531, slug: "paramount", name: "Paramount+", logo_path: "/4N4BMd0Mm0kHAmF7RZgL5lW3cwc.png", color: "#0064ff" },
+  { provider_id: 386, slug: "peacock", name: "Peacock", logo_path: "/a1UIdq5BrkcAxnxcUhFsNbXnxeu.png", color: "#f5b800" },
+  { provider_id: 283, slug: "crunchyroll", name: "Crunchyroll", logo_path: "/uFL3c4Cq8M6WoLymlC5Y8bmGytV.png", color: "#f47521" },
 ];
 
 export const PROVIDER_BY_SLUG: Record<string, Provider> = Object.fromEntries(

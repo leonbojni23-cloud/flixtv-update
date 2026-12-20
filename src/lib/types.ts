@@ -106,6 +106,7 @@ export interface TitleDetail {
 }
 
 export interface Provider {
+  provider_id?: number;
   slug: string;
   name: string;
   logo_path: string;
