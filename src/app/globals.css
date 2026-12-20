@@ -1254,23 +1254,23 @@ input[type="search"]::-webkit-search-cancel-button {
 @property --flxtv-hero-color-1 {
   syntax: "<color>";
   inherits: true;
-  initial-value: rgba(108, 112, 130, .19);
+  initial-value: rgba(108, 112, 130, .25);
 }
 @property --flxtv-hero-color-2 {
   syntax: "<color>";
   inherits: true;
-  initial-value: rgba(108, 112, 130, .125);
+  initial-value: rgba(108, 112, 130, .17);
 }
 @property --flxtv-hero-color-3 {
   syntax: "<color>";
   inherits: true;
-  initial-value: rgba(108, 112, 130, .09);
+  initial-value: rgba(108, 112, 130, .12);
 }
 :root {
   --flxtv-hero-artwork: none;
-  --flxtv-hero-color-1: rgba(108, 112, 130, .19);
-  --flxtv-hero-color-2: rgba(108, 112, 130, .125);
-  --flxtv-hero-color-3: rgba(108, 112, 130, .09);
+  --flxtv-hero-color-1: rgba(108, 112, 130, .25);
+  --flxtv-hero-color-2: rgba(108, 112, 130, .17);
+  --flxtv-hero-color-3: rgba(108, 112, 130, .12);
 }
 .flxtv-ambient-artwork {
   inset: -15%;
@@ -1279,7 +1279,7 @@ input[type="search"]::-webkit-search-cancel-button {
   background-position: center 28%;
   background-repeat: no-repeat;
   background-size: cover;
-  filter: blur(112px) saturate(1.65) brightness(.42);
+  filter: blur(112px) saturate(1.78) brightness(.50);
   opacity: 0;
   transform: scale(1.08);
   transition: opacity 4.8s cubic-bezier(.22,.61,.36,1), filter 4.8s ease;
@@ -1287,7 +1287,7 @@ input[type="search"]::-webkit-search-cancel-button {
   will-change: opacity;
 }
 .flxtv-ambient-artwork.is-active {
-  opacity: .38;
+  opacity: .46;
 }
 .flxtv-ambient-palette {
   background-image:
@@ -1305,7 +1305,7 @@ input[type="search"]::-webkit-search-cancel-button {
     width: 136%;
     height: 136%;
     background-position: center 30%;
-    filter: blur(88px) saturate(1.55) brightness(.38);
+    filter: blur(88px) saturate(1.68) brightness(.46);
     opacity: .34;
   }
 }
