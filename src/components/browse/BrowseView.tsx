@@ -281,7 +281,7 @@ export function BrowseView({
           >
             <Shuffle className={cn("h-4 w-4", surprising && "animate-spin")} aria-hidden="true" />
             <span>{surprising ? "Choosing…" : "Surprise Me"}</span>
-            <span className="bf-surprise-spark" aria-hidden="true">✦</span>
+            
           </button>
           <div className="bf-filter-controls" role="group" aria-label="Filter titles">
             <select aria-label="Genre" data-testid="filter-genre" className={cn("bf-filter-select", genre !== "all" && "is-active")} value={genre} onChange={(event) => setGenre(event.target.value)}>
