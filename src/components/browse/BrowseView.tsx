@@ -191,10 +191,9 @@ export function BrowseView({
     setSort("popular");
     setRating("all");
     setVotes("all");
-    setTypeFilter("movie");
     setSurpriseItem(null);
   };
-  const hasActiveFilters = genre !== "all" || year !== "all" || sort !== "popular" || rating !== "all" || votes !== "all" || (showTypeFilter && typeFilter !== "movie");
+  const hasActiveFilters = genre !== "all" || year !== "all" || sort !== "popular" || rating !== "all" || votes !== "all";
   const surpriseMe = async () => {
     if (loading || surprising) return;
     setSurprising(true);
@@ -250,7 +249,11 @@ export function BrowseView({
             </span>
             <h1 className="bf-page-title">{heading}</h1>
           </div>
-        ) : <h1 className="bf-page-title">{heading}</h1>}
+        ) : (
+          <h1 className="bf-page-title">
+            {mediaType === "tv" ? <>TV <span className="bf-accent">Shows</span></> : "Movies"}
+          </h1>
+        )}
 
         {showTypeFilter ? (
           <div className="bf-provider-tabs" role="tablist" aria-label="Media type">
