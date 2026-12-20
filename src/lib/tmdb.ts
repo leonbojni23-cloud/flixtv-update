@@ -91,6 +91,8 @@ export async function getDiscoverPage(options: {
   year?: string;
   providerId?: number;
   region?: string;
+  rating?: string;
+  votes?: string;
 } = {}): Promise<Page<CatalogItem>> {
   const type = options.mediaType || "movie";
   const page = Math.min(500, Math.max(1, Math.floor(options.page || 1)));
@@ -99,7 +101,13 @@ export async function getDiscoverPage(options: {
     sort_by: sortValue(options.sort),
     include_adult: false,
     ...(options.genre ? { with_genres: options.genre } : {}),
-    ...(options.providerId ? { with_watch_providers: options.providerId, watch_region: options.region || process.env.TMDB_WATCH_REGION || "US" } : {}),
+    ...(options.rating ? { "vote_average.gte": options.rating } : {}),
+    ...(options.votes ? { "vote_count.gte": options.votes } : {}),
+    ...(options.providerId ? {
+      with_watch_providers: options.providerId,
+      watch_region: options.region || "AL",
+      with_watch_monetization_types: "flatrate|free|ads",
+    } : {}),
   };
   if (type === "all") {
     const [movies, shows] = await Promise.all([
@@ -109,7 +117,15 @@ export async function getDiscoverPage(options: {
     const merged = [
       ...mapPage(movies, "movie").results,
       ...mapPage(shows, "tv").results,
-    ].sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
+    ];
+    if (options.sort === "rating") merged.sort((a, b) => (b.vote_average || 0) - (a.vote_average || 0) || (b.vote_count || 0) - (a.vote_count || 0));
+    else if (options.sort === "votes") merged.sort((a, b) => (b.vote_count || 0) - (a.vote_count || 0));
+    else if (options.sort === "newest") merged.sort((a, b) => {
+      const ad = a.media_type === "tv" ? a.first_air_date || "" : a.release_date || "";
+      const bd = b.media_type === "tv" ? b.first_air_date || "" : b.release_date || "";
+      return bd.localeCompare(ad) || (b.popularity || 0) - (a.popularity || 0);
+    });
+    else merged.sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
     return { page, results: merged, total_pages: Math.max(numeric(movies.total_pages), numeric(shows.total_pages), 1), total_results: numeric(movies.total_results) + numeric(shows.total_results) };
   }
   const actualType: MediaType = type === "anime" ? "tv" : type;
@@ -325,26 +341,81 @@ export async function getGenreLists(): Promise<{ movie: { id: number; name: stri
   };
 }
 
-export function getProvider(slug: string): Provider | null {
-  return PROVIDER_BY_SLUG[slug] || null;
+function providerSlug(name: string): string {
+  const normalized = name.toLowerCase().replace(/\\+/g, " plus ").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  if (normalized.includes("netflix")) return "netflix";
+  if (normalized.includes("hbo") || normalized === "max") return "max";
+  if (normalized.includes("disney")) return "disney-plus";
+  if (normalized.includes("prime") || normalized.includes("amazon")) return "prime-video";
+  if (normalized.includes("hulu")) return "hulu";
+  if (normalized.includes("apple")) return "apple-tv";
+  if (normalized.includes("paramount")) return "paramount-plus";
+  if (normalized.includes("peacock")) return "peacock";
+  if (normalized.includes("crunchyroll")) return "crunchyroll";
+  return normalized;
+}
+
+export async function getWatchProviders(region = "AL"): Promise<Provider[]> {
+  try {
+    const [movieList, tvList] = await Promise.all([
+      tmdbFetch<Raw>("watch/providers/movie", { watch_region: region }, 86400),
+      tmdbFetch<Raw>("watch/providers/tv", { watch_region: region }, 86400),
+    ]);
+    const byId = new Map<number, Provider & { priority: number }>();
+    for (const [mediaType, response] of [["movie", movieList], ["tv", tvList]] as const) {
+      for (const raw of Array.isArray(response.results) ? response.results : []) {
+        const id = numeric(raw.provider_id);
+        const name = text(raw.provider_name);
+        if (!id || !name || /^justwatch/i.test(name)) continue;
+        const existing = byId.get(id);
+        if (existing) existing.priority = Math.min(existing.priority, numeric(raw.display_priority) || 999);
+        else {
+          const fallback = PROVIDERS.find((candidate) => candidate.provider_id === id);
+          byId.set(id, {
+            provider_id: id,
+            slug: providerSlug(name),
+            name,
+            logo_path: nullablePath(raw.logo_path) || "",
+            color: fallback?.color || "#536174",
+            priority: numeric(raw.display_priority) || 999,
+          });
+        }
+      }
+    }
+    const preferred = ["netflix", "max", "disney-plus", "prime-video", "hulu", "apple-tv", "paramount-plus", "peacock", "crunchyroll"];
+    const providers = Array.from(byId.values()).sort((a, b) => {
+      const ai = preferred.indexOf(a.slug), bi = preferred.indexOf(b.slug);
+      return (ai < 0 ? 90 : ai) - (bi < 0 ? 90 : bi) || a.priority - b.priority || a.name.localeCompare(b.name);
+    }).slice(0, 20);
+    return providers.length ? providers.map(({ priority: _priority, ...provider }) => provider) : PROVIDERS;
+  } catch (error) {
+    console.warn("[TMDB] Region-specific provider list unavailable; using curated fallback.", error);
+    return PROVIDERS;
+  }
+}
+
+export async function getProvider(slug: string): Promise<Provider | null> {
+  const providers = await getWatchProviders("AL");
+  const normalized = slug === "disney" ? "disney-plus"
+    : slug === "prime" ? "prime-video"
+    : slug === "apple" ? "apple-tv"
+    : slug === "paramount" ? "paramount-plus"
+    : slug;
+  return providers.find((provider) => provider.slug === normalized)
+    || PROVIDERS.find((provider) => provider.slug === slug)
+    || null;
 }
 
 export async function getProviderCatalog(slug: string): Promise<CatalogItem[]> {
-  const provider = getProvider(slug);
+  const provider = await getProvider(slug);
   if (!provider?.provider_id) return [];
-  const media = await getBrowseItemsForProvider(provider.provider_id);
-  return media;
-}
-
-async function getBrowseItemsForProvider(providerId: number): Promise<CatalogItem[]> {
-  const pageNumbers = [1, 2];
-  const responses = await Promise.all(pageNumbers.flatMap((page) => [
-    getDiscoverPage({ mediaType: "movie", page, providerId }),
-    getDiscoverPage({ mediaType: "tv", page, providerId }),
-  ]));
+  const responses = await Promise.all([
+    getDiscoverPage({ mediaType: "movie", page: 1, providerId: provider.provider_id, region: "AL" }),
+    getDiscoverPage({ mediaType: "tv", page: 1, providerId: provider.provider_id, region: "AL" }),
+  ]);
   return responses.flatMap((page) => page.results)
     .sort((a, b) => (b.popularity || 0) - (a.popularity || 0))
-    .slice(0, 80);
+    .slice(0, 40);
 }
 
 export async function getAnimeCatalog(): Promise<CatalogItem[]> {
@@ -354,7 +425,7 @@ export async function getAnimeCatalog(): Promise<CatalogItem[]> {
 export async function getHomeData() {
   const [
     trendingMovies, trendingSeries, trendingWeek,
-    popularMovies, popularSeries, topRatedMovies, topRatedSeries, anime,
+    popularMovies, popularSeries, topRatedMovies, topRatedSeries, anime, providers,
   ] = await Promise.all([
     getTrendingItems("movie", "day", 20),
     getTrendingItems("tv", "day", 20),
@@ -364,6 +435,7 @@ export async function getHomeData() {
     getTopRatedItems("movie", 20),
     getTopRatedItems("tv", 20),
     getAnimeCatalog(),
+    getWatchProviders("AL"),
   ]);
   const unique = (items: CatalogItem[]) => {
     const seen = new Set<string>();
@@ -428,7 +500,7 @@ export async function getHomeData() {
   }));
   const topTen = unique(trendingWeek).slice(0, 10);
   const popularThisWeek = unique(trendingWeek).slice(0, 20);
-  return { heroSlides, topTen, trendingMovies, trendingSeries, popularThisWeek, topRatedMovies, topRatedSeries, popularMovies, popularSeries, anime };
+  return { heroSlides, topTen, trendingMovies, trendingSeries, popularThisWeek, topRatedMovies, topRatedSeries, popularMovies, popularSeries, anime, providers };
 }
 
 export async function getMediaLookup(items: Array<{ type: MediaType; id: number }>): Promise<CatalogItem[]> {

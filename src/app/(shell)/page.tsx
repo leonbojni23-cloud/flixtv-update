@@ -17,7 +17,7 @@ export const metadata: Metadata = {
 export default async function HomePage() {
   const {
     heroSlides, topTen, trendingMovies, trendingSeries, popularThisWeek,
-    topRatedMovies, topRatedSeries, popularMovies, popularSeries, anime,
+    topRatedMovies, topRatedSeries, popularMovies, popularSeries, anime, providers,
   } = await getHomeData();
 
   const websiteLd = {
@@ -47,7 +47,7 @@ export default async function HomePage() {
       <div className="pb-6">
         <Hero slides={heroSlides as HeroSlide[]} />
         <div className="relative -mt-[12vh] md:-mt-[14vh]">
-          <ProviderRow />
+          <ProviderRow providers={providers} />
           <TopTenRow items={topTen} />
           <ContinueWatchingRow />
           <PosterRow title="Trending Movies" href="/browse/movies" items={trendingMovies} testId="row-trending-movies" />

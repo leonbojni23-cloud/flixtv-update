@@ -49,8 +49,9 @@ export function PosterCard({
   const { isInWatchlist, toggleWatchlist } = useLibrary();
   const inList = isInWatchlist(item.media_type, item.id);
   const posterUrl = tmdbImage(item.poster_path, "w342");
-  const href = detailHref(item);
+  const detailLink = detailHref(item);
   const playHref = watchHrefOverride || watchHref(item);
+  const href = watchHrefOverride ? playHref : detailLink;
   const year = itemYear(item);
   const score = rating(item.vote_average);
 
