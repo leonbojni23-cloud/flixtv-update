@@ -268,28 +268,27 @@ export function Hero({ slides }: { slides: HeroSlide[] }) {
                 <Play className="h-5 w-5 fill-black" aria-hidden="true" />
                 Play
               </Link>
-              <Link
-                href={detailHref(slide)}
-                data-testid="hero-more-info"
-                className="v3-hero-utility flex h-12 w-[150px] items-center justify-center gap-2 rounded-full px-5 text-[15px] font-semibold text-white transition hover:bg-white/20"
-              >
-                <Info className="h-5 w-5" aria-hidden="true" />
-                More Info
-              </Link>
-              <button
-                type="button"
-                onClick={toggleList}
-                aria-label={inList ? `Remove ${slide.title} from My List` : `Add ${slide.title} to My List`}
-                aria-pressed={inList}
-                data-testid="hero-watchlist"
-                className={cn(
-                  "v3-hero-utility flex h-12 w-[150px] items-center justify-center gap-2 rounded-full px-5 text-[15px] font-semibold transition",
-                  inList && "is-saved"
-                )}
-              >
-                {inList ? <Check className="h-5 w-5" aria-hidden="true" /> : <Plus className="h-5 w-5" aria-hidden="true" />}
-                {inList ? "In My List" : "Add to List"}
-              </button>
+              <div className="v3-hero-utility-group" role="group" aria-label="Title actions">
+                <button
+                  type="button"
+                  onClick={toggleList}
+                  aria-label={inList ? `Remove ${slide.title} from My List` : `Add ${slide.title} to My List`}
+                  aria-pressed={inList}
+                  data-testid="hero-watchlist"
+                  className={cn("v3-hero-utility-button", inList && "is-saved")}
+                >
+                  {inList ? <Check className="h-[22px] w-[22px]" aria-hidden="true" /> : <Plus className="h-[22px] w-[22px]" aria-hidden="true" />}
+                </button>
+                <span className="v3-hero-utility-divider" aria-hidden="true" />
+                <Link
+                  href={detailHref(slide)}
+                  data-testid="hero-more-info"
+                  aria-label={`More information about ${slide.title}`}
+                  className="v3-hero-utility-button"
+                >
+                  <Info className="h-[22px] w-[22px]" aria-hidden="true" />
+                </Link>
+              </div>
               {hasTrailer ? (
                 <button
                   type="button"
