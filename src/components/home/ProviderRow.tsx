@@ -24,7 +24,7 @@ export function ProviderRow({ providers }: { providers: Provider[] }) {
             key={provider.provider_id ?? provider.slug}
             href={`/browse/provider/${provider.slug}`}
             data-testid={`provider-${provider.slug}`}
-            className="group/p flex w-[72px] shrink-0 flex-col items-center gap-2 md:w-[80px]"
+            className="group/p flex w-[80px] shrink-0 flex-col items-center gap-2"
           >
             <span
               className="relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-[20px] border border-white/10 shadow-[0_8px_24px_rgba(0,0,0,0.2)] transition duration-300 group-hover/p:-translate-y-1 group-hover/p:scale-105"
