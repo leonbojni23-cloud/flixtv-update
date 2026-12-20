@@ -203,8 +203,8 @@ export function Hero({ slides }: { slides: HeroSlide[] }) {
         const alpha = [0.19, 0.125, 0.09];
         selected.forEach((color, index) => {
           rootStyle.setProperty(
-            \`--flxtv-hero-color-\${index + 1}\`,
-            \`rgba(\${color.r}, \${color.g}, \${color.b}, \${alpha[index]})\`
+            "--flxtv-hero-color-" + (index + 1),
+            "rgba(" + color.r + ", " + color.g + ", " + color.b + ", " + alpha[index] + ")"
           );
         });
       } catch {
