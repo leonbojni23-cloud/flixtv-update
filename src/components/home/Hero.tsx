@@ -180,12 +180,19 @@ export function Hero({ slides }: { slides: HeroSlide[] }) {
       return;
     }
 
-    // CSS can load this image without canvas pixel access, so the color wash
-    // still works when the CDN does not grant CORS.
-    const safeSrc = src.replace(/["\\]/g, "\\$&");
-    rootStyle.setProperty("--flxtv-hero-artwork", 'url("' + safeSrc + '")');
-
+    // Preload first, then tell the global background to cross-fade to this artwork.
+    // This avoids changing a CSS background-image directly, which cannot be transitioned.
     let cancelled = false;
+    const artworkPreload = new window.Image();
+    artworkPreload.onload = () => {
+      if (cancelled) return;
+      window.dispatchEvent(new CustomEvent("flxtv:hero-artwork", { detail: { src } }));
+    };
+    artworkPreload.onerror = () => {
+      // Keep the previous artwork in place if the next backdrop cannot load.
+    };
+    artworkPreload.src = src;
+
     const image = new window.Image();
     image.crossOrigin = "anonymous";
     image.decoding = "async";
@@ -218,6 +225,8 @@ export function Hero({ slides }: { slides: HeroSlide[] }) {
 
     return () => {
       cancelled = true;
+      artworkPreload.onload = null;
+      artworkPreload.onerror = null;
       image.onload = null;
       image.onerror = null;
     };
