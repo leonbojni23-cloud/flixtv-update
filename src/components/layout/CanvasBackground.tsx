@@ -135,9 +135,6 @@ export function CanvasBackground() {
           style={src ? { backgroundImage: `url("${src}")` } : undefined}
         />
       ))}
-      <div className="flxtv-ambient-palette absolute inset-0" />") + '")' } : undefined}
-        />
-      ))}
       <div className="flxtv-ambient-palette absolute inset-0" />
       <canvas ref={ref} className="relative z-10 h-full w-full" />
     </div>
