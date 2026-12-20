@@ -377,13 +377,54 @@ export async function getHomeData() {
   const heroItems = unique([...trendingMovies, ...trendingSeries])
     .filter((item) => Boolean(item.backdrop_path))
     .slice(0, 8);
-  const heroSlides = heroItems.map((item) => ({
-    ...item,
-    logo_path: null,
-    trailer_key: null,
-    certification: null,
-    runtime: null,
-    genres: item.genre_ids.map((id) => ({ id, name: genreMap(item.media_type).get(id) || "Drama" })),
+  const heroSlides = await Promise.all(heroItems.map(async (item) => {
+    const append = item.media_type === "movie" ? "images,videos,release_dates" : "images,videos,content_ratings";
+    const metadata = await tmdbFetch<Raw>(item.media_type + "/" + item.id, { append_to_response: append }, 3600).catch(() => null);
+    const logos: Raw[] = Array.isArray(metadata?.images?.logos) ? metadata.images.logos : [];
+    const logo = logos
+      .filter((candidate: Raw) => typeof candidate.file_path === "string" && candidate.file_path)
+      .sort((a: Raw, b: Raw) => {
+        const score = (candidate: Raw) =>
+          (candidate.iso_639_1 === "en" ? 300 : candidate.iso_639_1 === null ? 200 : 100)
+          + numeric(candidate.vote_average) * 2 + Math.min(numeric(candidate.width), 4000) / 4000;
+        return score(b) - score(a);
+      })[0];
+    const videos: Raw[] = Array.isArray(metadata?.videos?.results) ? metadata.videos.results : [];
+    const youtubeVideos = videos.filter((video: Raw) => video.site === "YouTube" && video.key);
+    const trailer = youtubeVideos.find((video: Raw) => video.type === "Trailer" && video.official)
+      || youtubeVideos.find((video: Raw) => video.type === "Trailer")
+      || youtubeVideos.find((video: Raw) => video.type === "Teaser");
+    const region = process.env.TMDB_WATCH_REGION || "US";
+    let certification: string | null = null;
+    if (item.media_type === "movie") {
+      const rows: Raw[] = metadata?.release_dates?.results || [];
+      const selected = rows.find((row: Raw) => row.iso_3166_1 === region)
+        || rows.find((row: Raw) => row.iso_3166_1 === "US")
+        || rows.find((row: Raw) => row.iso_3166_1 === "AL") || rows[0];
+      certification = selected?.release_dates?.find((release: Raw) => release.certification)?.certification || null;
+    } else {
+      const rows: Raw[] = metadata?.content_ratings?.results || [];
+      const selected = rows.find((row: Raw) => row.iso_3166_1 === region)
+        || rows.find((row: Raw) => row.iso_3166_1 === "US")
+        || rows.find((row: Raw) => row.iso_3166_1 === "AL") || rows[0];
+      certification = selected?.rating || null;
+    }
+    const genres = Array.isArray(metadata?.genres) && metadata.genres.length
+      ? metadata.genres.map((genre: Raw) => ({ id: numeric(genre.id), name: text(genre.name) }))
+      : item.genre_ids.map((id) => ({ id, name: genreMap(item.media_type).get(id) || "Drama" }));
+    const episodeRuntime = Array.isArray(metadata?.episode_run_time)
+      ? metadata.episode_run_time.find((value: unknown) => numeric(value) > 0)
+      : null;
+    return {
+      ...item,
+      logo_path: nullablePath(logo?.file_path),
+      trailer_key: nullablePath(trailer?.key),
+      certification,
+      runtime: item.media_type === "movie"
+        ? (metadata?.runtime == null ? null : numeric(metadata.runtime))
+        : (episodeRuntime == null ? null : numeric(episodeRuntime)),
+      genres,
+    };
   }));
   const topTen = unique(trendingWeek).slice(0, 10);
   const popularThisWeek = unique(trendingWeek).slice(0, 20);

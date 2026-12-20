@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { WatchPlayer } from "@/components/watch/WatchPlayer";
-import { getSimilarItems, getTitleDetail } from "@/lib/tmdb";
+import { getTitleDetail } from "@/lib/tmdb";
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -32,6 +32,5 @@ export default async function WatchMoviePage({ params }: PageProps) {
   if (!numericId) notFound();
   const detail = await getTitleDetail("movie", numericId);
   if (!detail) notFound();
-  const similar = await getSimilarItems("movie", detail.id, 8);
-  return <WatchPlayer detail={detail} initialSeason={1} initialEpisode={1} similar={similar} />;
+  return <WatchPlayer detail={detail} initialSeason={1} initialEpisode={1} />;
 }

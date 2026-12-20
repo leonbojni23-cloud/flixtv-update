@@ -34,6 +34,7 @@ export function Hero({ slides }: { slides: HeroSlide[] }) {
   const [cycle, setCycle] = useState(0);
   const [paused, setPaused] = useState(false);
   const [trailerKey, setTrailerKey] = useState<string | null>(null);
+  const [failedLogoKey, setFailedLogoKey] = useState<string | null>(null);
   const { settings, hydrated } = useSettings();
   const { isInWatchlist, toggleWatchlist } = useLibrary();
 
@@ -91,7 +92,9 @@ export function Hero({ slides }: { slides: HeroSlide[] }) {
   const index = Math.min(active, count - 1);
   const slide = slides[index];
   const isTv = slide.media_type === "tv";
-  const logoUrl = settings.imageLogos ? tmdbImage(slide.logo_path, "w500") : null;
+  const slideKey = slide.media_type + "-" + slide.id;
+  const logoUrl = tmdbImage(slide.logo_path, "w500");
+  const showLogo = Boolean(logoUrl) && failedLogoKey !== slideKey;
   const dateStr = (isTv ? slide.first_air_date : slide.release_date) || slide.first_air_date || slide.release_date;
   const year = dateStr ? String(dateStr).slice(0, 4) : "TBA";
   const genres = (slide.genres || []).slice(0, 3);
@@ -134,7 +137,7 @@ export function Hero({ slides }: { slides: HeroSlide[] }) {
             aria-hidden="true"
             className={cn(
               "v3-hero-bg absolute inset-0",
-              i === index ? "opacity-100" : "opacity-0"
+              i === index ? "is-active opacity-100" : "opacity-0"
             )}
           >
             {bg ? (
@@ -147,13 +150,11 @@ export function Hero({ slides }: { slides: HeroSlide[] }) {
                   loading={i === 0 ? "eager" : "lazy"}
                   fetchPriority={i === 0 ? "high" : "low"}
                   decoding="async"
-                  className="h-full w-full object-cover object-center"
+                  className="h-full w-full object-cover object-[center_32%]"
                 />
               </div>
             ) : null}
-            <div className="absolute inset-0 bg-[#05060b]/25" />
-            <div className="absolute inset-0 bg-linear-to-t from-[#05060b] via-[#05060b]/25 to-transparent" />
-            <div className="absolute inset-0 bg-linear-to-r from-black/70 via-black/25 to-transparent" />
+            <div className="v3-hero-shade pointer-events-none absolute inset-0" />
           </div>
         );
       })}
@@ -163,17 +164,15 @@ export function Hero({ slides }: { slides: HeroSlide[] }) {
         <div className="v3-gutter pb-[15vh] md:pb-[17vh]">
           <div key={`${slide.media_type}-${slide.id}`} className="v3-fade-in max-w-[680px]" data-testid="hero-content">
             <h1 className="sr-only">{slide.title}</h1>
-            {logoUrl ? (
+            {showLogo ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
-                src={logoUrl}
+                src={logoUrl || ""}
                 alt={slide.title}
                 data-testid="hero-logo"
                 draggable={false}
-                className="mb-4 h-auto max-h-[76px] w-auto max-w-[min(78vw,460px)] object-contain object-left drop-shadow-[0_6px_28px_rgba(0,0,0,0.65)] sm:max-h-[96px] md:mb-5 md:max-h-[132px]"
-                onError={(e) => {
-                  (e.currentTarget as HTMLImageElement).style.display = "none";
-                }}
+                className="v3-hero-title-logo mb-[15px] h-auto max-h-[118px] w-auto max-w-[min(390px,48vw)] object-contain object-left drop-shadow-[0_4px_22px_rgba(0,0,0,0.44)]"
+                onError={() => setFailedLogoKey(slideKey)}
               />
             ) : (
               <p

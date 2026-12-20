@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Check, Play, Plus, Star } from "lucide-react";
 import { useLibrary, useSettings } from "@/components/AppProviders";
 import { Faq } from "@/components/ui/Faq";
@@ -28,7 +28,7 @@ interface DetailViewProps {
   similar: CatalogItem[];
 }
 
-function buildFacts(detail: TitleDetail, isTv: boolean): { label: string; value: string }[] {
+function buildFacts(detail: TitleDetail, isTv: boolean, movieEndTime = ""): { label: string; value: string }[] {
   if (isTv) {
     if (detail.info && detail.info.length) return detail.info.slice(0, 8);
     const facts: { label: string; value: string }[] = [];
@@ -44,7 +44,11 @@ function buildFacts(detail: TitleDetail, isTv: boolean): { label: string; value:
     return facts;
   }
   const facts: { label: string; value: string }[] = [];
-  facts.push({ label: "Runtime", value: formatRuntime(detail.runtime) || "—" });
+  const runtime = formatRuntime(detail.runtime);
+  facts.push({
+    label: "Runtime",
+    value: [runtime, movieEndTime].filter(Boolean).join(" · ") || "—",
+  });
   facts.push({ label: "Language", value: languageName(detail.original_language) });
   facts.push({ label: "Release Date", value: formatDate(detail.release_date) });
   if (detail.status && detail.status !== "Released") facts.push({ label: "Status", value: detail.status });
@@ -57,6 +61,7 @@ export function DetailView({ detail, similar }: DetailViewProps) {
   const { isInWatchlist, toggleWatchlist } = useLibrary();
   const [trailerKey, setTrailerKey] = useState<string | null>(null);
   const [logoFailed, setLogoFailed] = useState(false);
+  const [movieEndTime, setMovieEndTime] = useState("");
 
   const inList = isInWatchlist(detail.kind, detail.id);
   const backdrop = tmdbImage(detail.backdrop_path, "w1280") || tmdbImage(detail.poster_path, "w780");
@@ -70,7 +75,24 @@ export function DetailView({ detail, similar }: DetailViewProps) {
   const primaryTrailer =
     detail.trailerKey || detail.videos.find((v) => v.type === "Trailer")?.key || detail.videos[0]?.key || null;
   const canTrailer = Boolean(primaryTrailer) && settings.trailers;
-  const facts = buildFacts(detail, isTv);
+  useEffect(() => {
+    if (isTv || !detail.runtime || detail.runtime <= 0) {
+      setMovieEndTime("");
+      return;
+    }
+    const updateEndTime = () => {
+      const end = new Date(Date.now() + detail.runtime! * 60_000);
+      setMovieEndTime("Ends: " + end.toLocaleTimeString("en-US", {
+        hour: "numeric",
+        minute: "2-digit",
+      }));
+    };
+    updateEndTime();
+    const timer = window.setInterval(updateEndTime, 60_000);
+    return () => window.clearInterval(timer);
+  }, [detail.id, detail.runtime, isTv]);
+
+  const facts = buildFacts(detail, isTv, movieEndTime);
   const companies = (detail.companies || []).filter((c) => c.logo_path).slice(0, 4);
   const cast = detail.credits.cast.slice(0, 20);
   const videos: VideoItem[] = detail.videos.filter((v) => v.site === "YouTube" && v.key).slice(0, 12);
