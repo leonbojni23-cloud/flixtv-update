@@ -5,12 +5,12 @@ import { getProvider, getProviderCatalog } from "@/lib/tmdb";
 
 interface PageProps {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ sort?: string; genre?: string; year?: string; type?: string }>;
+  searchParams: Promise<{ sort?: string; genre?: string; year?: string; type?: string; rating?: string; votes?: string }>;
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
-  const provider = getProvider(slug);
+  const provider = await getProvider(slug);
   if (!provider) return { title: { absolute: "Service Not Found | BoredFlix" } };
   const title = "Watch " + provider.name + " Movies & Shows Online | BoredFlix";
   return {
@@ -22,12 +22,12 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function ProviderPage({ params, searchParams }: PageProps) {
   const [{ slug }, sp] = await Promise.all([params, searchParams]);
-  const provider = getProvider(slug);
+  const provider = await getProvider(slug);
   if (!provider) notFound();
   const items = await getProviderCatalog(slug);
   return (
     <BrowseView
-      key={provider.slug + "|" + (sp.sort || "") + "|" + (sp.genre || "") + "|" + (sp.year || "") + "|" + (sp.type || "")}
+      key={provider.slug + "|" + (sp.sort || "") + "|" + (sp.genre || "") + "|" + (sp.year || "") + "|" + (sp.type || "") + "|" + (sp.rating || "") + "|" + (sp.votes || "")}
       eyebrow="Browse by service"
       heading={provider.name}
       subtitle={"Movies and TV shows available on " + provider.name + ". Use the tabs to switch between movies and TV shows, or narrow the list with the filters below."}
@@ -36,8 +36,10 @@ export default async function ProviderPage({ params, searchParams }: PageProps) 
       initialGenre={sp.genre}
       initialYear={sp.year}
       initialType={sp.type}
+      initialRating={sp.rating}
+      initialVotes={sp.votes}
       showTypeFilter
-      provider={{ name: provider.name, slug: provider.slug, logo_path: provider.logo_path }}
+      provider={{ provider_id: provider.provider_id, name: provider.name, slug: provider.slug, logo_path: provider.logo_path }}
     />
   );
 }

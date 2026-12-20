@@ -9,15 +9,15 @@ export const metadata: Metadata = {
 };
 
 interface PageProps {
-  searchParams: Promise<{ sort?: string; genre?: string; year?: string }>;
+  searchParams: Promise<{ sort?: string; genre?: string; year?: string; rating?: string; votes?: string }>;
 }
 
 export default async function BrowseMoviesPage({ searchParams }: PageProps) {
   const sp = await searchParams;
-  const items = await getBrowseItems("movie", 4);
+  const items = await getBrowseItems("movie", 1);
   return (
     <BrowseView
-      key={(sp.sort || "") + "|" + (sp.genre || "") + "|" + (sp.year || "")}
+      key={(sp.sort || "") + "|" + (sp.genre || "") + "|" + (sp.year || "") + "|" + (sp.rating || "") + "|" + (sp.votes || "")}
       eyebrow="Browse"
       heading="Movies"
       subtitle="Blockbusters, thrillers, sci-fi and more — filter the collection and start streaming in one click."
@@ -25,6 +25,8 @@ export default async function BrowseMoviesPage({ searchParams }: PageProps) {
       initialSort={sp.sort}
       initialGenre={sp.genre}
       initialYear={sp.year}
+      initialRating={sp.rating}
+      initialVotes={sp.votes}
     />
   );
 }

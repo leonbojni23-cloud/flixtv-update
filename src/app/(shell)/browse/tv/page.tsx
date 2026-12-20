@@ -9,15 +9,15 @@ export const metadata: Metadata = {
 };
 
 interface PageProps {
-  searchParams: Promise<{ sort?: string; genre?: string; year?: string }>;
+  searchParams: Promise<{ sort?: string; genre?: string; year?: string; rating?: string; votes?: string }>;
 }
 
 export default async function BrowseTvPage({ searchParams }: PageProps) {
   const sp = await searchParams;
-  const items = await getBrowseItems("tv", 4);
+  const items = await getBrowseItems("tv", 1);
   return (
     <BrowseView
-      key={(sp.sort || "") + "|" + (sp.genre || "") + "|" + (sp.year || "")}
+      key={(sp.sort || "") + "|" + (sp.genre || "") + "|" + (sp.year || "") + "|" + (sp.rating || "") + "|" + (sp.votes || "")}
       eyebrow="Browse"
       heading="TV Shows"
       subtitle="Binge-worthy series, limited events and returning favorites — find your next show and start watching."
@@ -25,6 +25,8 @@ export default async function BrowseTvPage({ searchParams }: PageProps) {
       initialSort={sp.sort}
       initialGenre={sp.genre}
       initialYear={sp.year}
+      initialRating={sp.rating}
+      initialVotes={sp.votes}
     />
   );
 }

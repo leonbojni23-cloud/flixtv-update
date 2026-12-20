@@ -1,20 +1,30 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { RotateCcw, Shuffle } from "lucide-react";
 import { PosterCard } from "@/components/ui/PosterCard";
-import { genreName } from "@/lib/constants";
-import { cn, detailHref, itemYear, tmdbImage } from "@/lib/format";
+import { MOVIE_GENRES, TV_GENRES } from "@/lib/constants";
+import { cn, detailHref, tmdbImage } from "@/lib/format";
 import type { CatalogItem, MediaType } from "@/lib/types";
-
-const PAGE_SIZE = 24;
 
 const SORT_OPTIONS = [
   { value: "popular", label: "Popular" },
   { value: "rating", label: "Rating" },
   { value: "votes", label: "Votes" },
   { value: "newest", label: "Newest" },
+] as const;
+const RATING_OPTIONS = [
+  { value: "6", label: "6.0+" },
+  { value: "7", label: "7.0+" },
+  { value: "8", label: "8.0+" },
+  { value: "9", label: "9.0+" },
+];
+const VOTE_OPTIONS = [
+  { value: "100", label: "100+" },
+  { value: "500", label: "500+" },
+  { value: "1000", label: "1,000+" },
+  { value: "5000", label: "5,000+" },
 ] as const;
 
 type SortValue = (typeof SORT_OPTIONS)[number]["value"];
@@ -29,351 +39,252 @@ interface BrowseViewProps {
   initialGenre?: string;
   initialYear?: string;
   initialType?: string;
+  initialRating?: string;
+  initialVotes?: string;
   showTypeFilter?: boolean;
-  provider?: { name: string; slug: string; logo_path: string } | null;
+  provider?: { provider_id?: number; name: string; slug: string; logo_path: string } | null;
 }
-
 function normalizeSort(raw?: string): SortValue {
-  return SORT_OPTIONS.some((o) => o.value === raw) ? (raw as SortValue) : "popular";
+  return SORT_OPTIONS.some((option) => option.value === raw) ? (raw as SortValue) : "popular";
 }
-
 function normalizeType(raw?: string): TypeFilter {
   return raw === "movie" || raw === "tv" ? raw : "all";
 }
-
-function yearOf(item: CatalogItem): string {
-  const d = item.media_type === "tv" ? item.first_air_date : item.release_date;
-  return d ? String(d).slice(0, 4) : "";
+function availableYears(): string[] {
+  const currentYear = new Date().getFullYear();
+  return Array.from({ length: 47 }, (_, index) => String(currentYear - index));
 }
-
-function dateOf(item: CatalogItem): string {
-  return (item.media_type === "tv" ? item.first_air_date : item.release_date) || "";
+function uniqueItems(items: CatalogItem[]): CatalogItem[] {
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    const key = item.media_type + ":" + item.id;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 export function BrowseView({
   heading,
   eyebrow = "Browse",
   subtitle,
-  items,
+  items: initialItems,
   initialSort,
   initialGenre,
   initialYear,
   initialType,
+  initialRating,
+  initialVotes,
   showTypeFilter = false,
   provider = null,
 }: BrowseViewProps) {
   const router = useRouter();
-
+  const sentinelRef = useRef<HTMLDivElement>(null);
   const genreChoices = useMemo(() => {
-    const map = new Map<number, string>();
-    for (const it of items) for (const gid of it.genre_ids || []) map.set(gid, genreName(gid));
-    return [...map.entries()]
-      .map(([id, name]) => ({ value: String(id), label: name }))
-      .sort((a, b) => a.label.localeCompare(b.label));
-  }, [items]);
+    const source = showTypeFilter
+      ? [...MOVIE_GENRES, ...TV_GENRES]
+      : heading.toLowerCase().includes("tv") ? TV_GENRES : MOVIE_GENRES;
+    return source.filter((value, index, all) => all.findIndex((item) => item.id === value.id) === index);
+  }, [heading, showTypeFilter]);
+  const years = useMemo(availableYears, []);
 
-  const yearChoices = useMemo(() => {
-    const set = new Set<string>();
-    for (const it of items) {
-      const y = yearOf(it);
-      if (y) set.add(y);
-    }
-    return [...set].sort((a, b) => b.localeCompare(a));
-  }, [items]);
-
-  const [genre, setGenre] = useState<string>(() => {
-    if (!initialGenre) return "all";
-    return genreChoices.some((g) => g.value === initialGenre) ? initialGenre : "all";
-  });
-  const [year, setYear] = useState<string>(() => {
-    if (!initialYear) return "all";
-    return yearChoices.includes(initialYear) ? initialYear : "all";
-  });
+  const [genre, setGenre] = useState(initialGenre || "all");
+  const [year, setYear] = useState(initialYear || "all");
   const [sort, setSort] = useState<SortValue>(() => normalizeSort(initialSort));
+  const [rating, setRating] = useState(initialRating || "all");
+  const [votes, setVotes] = useState(initialVotes || "all");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>(() => normalizeType(initialType));
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [results, setResults] = useState<CatalogItem[]>(initialItems);
+  const [totalResults, setTotalResults] = useState(initialItems.length);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState("");
 
-  /* name-based genre fallback so cross-type ids still match (e.g. Animation = 16) */
-  const genreNameFilter = useMemo(() => {
-    if (genre === "all") return null;
-    const hit = genreChoices.find((g) => g.value === genre);
-    return hit ? hit.label : null;
-  }, [genre, genreChoices]);
-
-  const filtered = useMemo(() => {
-    const yearNum = genre === "all" ? null : Number(genre);
-    let list = items.filter((item) => {
-      if (showTypeFilter && typeFilter !== "all" && item.media_type !== typeFilter) return false;
-      if (genre !== "all") {
-        const byId = Number.isFinite(yearNum) && (item.genre_ids || []).includes(yearNum as number);
-        const byName = genreNameFilter
-          ? (item.genre_ids || []).some((gid) => genreName(gid) === genreNameFilter)
-          : false;
-        if (!byId && !byName) return false;
-      }
-      if (year !== "all" && yearOf(item) !== year) return false;
-      return true;
-    });
-    list = list.slice();
-    switch (sort) {
-      case "rating":
-        list.sort(
-          (a, b) => (b.vote_average || 0) - (a.vote_average || 0) || (b.vote_count || 0) - (a.vote_count || 0)
-        );
-        break;
-      case "votes":
-        list.sort((a, b) => (b.vote_count || 0) - (a.vote_count || 0));
-        break;
-      case "newest":
-        list.sort((a, b) => dateOf(b).localeCompare(dateOf(a)) || (b.popularity || 0) - (a.popularity || 0));
-        break;
-      default:
-        list.sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
-    }
-    return list;
-  }, [items, showTypeFilter, typeFilter, genre, genreNameFilter, year, sort]);
+  const mediaType = showTypeFilter ? typeFilter : heading.toLowerCase().includes("tv") ? "tv" : "movie";
+  const buildQuery = useCallback((pageNumber: number) => {
+    const params = new URLSearchParams({ mediaType, page: String(pageNumber), limit: "20", sort, region: "AL" });
+    if (genre !== "all") params.set("genre", genre);
+    if (year !== "all") params.set("year", year);
+    if (rating !== "all") params.set("rating", rating);
+    if (votes !== "all") params.set("votes", votes);
+    if (provider?.provider_id) params.set("providerId", String(provider.provider_id));
+    return params.toString();
+  }, [mediaType, sort, genre, year, rating, votes, provider?.provider_id]);
 
   useEffect(() => {
-    setVisibleCount(PAGE_SIZE);
-  }, [genre, year, sort, typeFilter]);
+    const controller = new AbortController();
+    let live = true;
+    setLoading(true);
+    setLoadingMore(false);
+    setError("");
+    setPage(1);
+    setTotalPages(1);
+    setResults([]);
+    setTotalResults(0);
+    fetch("/api/discover?" + buildQuery(1), { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("The catalogue is temporarily unavailable.");
+        return response.json() as Promise<{ results?: CatalogItem[]; total_pages?: number; total_results?: number }>;
+      })
+      .then((data) => {
+        if (!live) return;
+        const list = Array.isArray(data.results) ? data.results : [];
+        setResults(uniqueItems(list));
+        setTotalResults(Number(data.total_results) || list.length);
+        setTotalPages(Math.max(1, Number(data.total_pages) || 1));
+        setPage(1);
+      })
+      .catch((cause: unknown) => {
+        if (!live || (cause instanceof DOMException && cause.name === "AbortError")) return;
+        setError(cause instanceof Error ? cause.message : "The catalogue could not be loaded.");
+      })
+      .finally(() => { if (live) setLoading(false); });
+    return () => { live = false; controller.abort(); };
+  }, [buildQuery]);
 
-  const syncUrl = (next: { genre: string; year: string; sort: SortValue; typeFilter: TypeFilter }) => {
-    if (typeof window === "undefined") return;
+  const loadMore = useCallback(async () => {
+    if (loading || loadingMore || page >= totalPages) return;
+    setLoadingMore(true);
+    setError("");
+    try {
+      const response = await fetch("/api/discover?" + buildQuery(page + 1));
+      if (!response.ok) throw new Error("More titles could not be loaded. Scroll to retry.");
+      const data = await response.json() as { results?: CatalogItem[]; total_pages?: number; total_results?: number };
+      const next = Array.isArray(data.results) ? data.results : [];
+      setResults((current) => uniqueItems([...current, ...next]));
+      setTotalResults(Number(data.total_results) || totalResults);
+      setTotalPages(Math.max(1, Number(data.total_pages) || totalPages));
+      setPage((current) => current + 1);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "More titles could not be loaded.");
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [loading, loadingMore, page, totalPages, buildQuery, totalResults]);
+
+  useEffect(() => {
+    const sentinel = sentinelRef.current;
+    if (!sentinel || loading || loadingMore || page >= totalPages || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) void loadMore();
+    }, { rootMargin: "500px 0px 500px 0px", threshold: 0 });
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [loading, loadingMore, page, totalPages, loadMore]);
+
+  useEffect(() => {
     const params = new URLSearchParams();
-    if (next.sort !== "popular") params.set("sort", next.sort);
-    if (next.genre !== "all") params.set("genre", next.genre);
-    if (next.year !== "all") params.set("year", next.year);
-    if (showTypeFilter && next.typeFilter !== "all") params.set("type", next.typeFilter);
-    const qs = params.toString();
-    window.history.replaceState(null, "", `${window.location.pathname}${qs ? `?${qs}` : ""}`);
+    if (sort !== "popular") params.set("sort", sort);
+    if (genre !== "all") params.set("genre", genre);
+    if (year !== "all") params.set("year", year);
+    if (rating !== "all") params.set("rating", rating);
+    if (votes !== "all") params.set("votes", votes);
+    if (showTypeFilter && typeFilter !== "all") params.set("type", typeFilter);
+    const query = params.toString();
+    window.history.replaceState(window.history.state, "", window.location.pathname + (query ? "?" + query : ""));
+  }, [sort, genre, year, rating, votes, typeFilter, showTypeFilter]);
+
+  const resetFilters = () => {
+    setGenre("all");
+    setYear("all");
+    setSort("popular");
+    setRating("all");
+    setVotes("all");
+    setTypeFilter("all");
   };
-
-  const update = (patch: Partial<{ genre: string; year: string; sort: SortValue; typeFilter: TypeFilter }>) => {
-    const next = {
-      genre: patch.genre ?? genre,
-      year: patch.year ?? year,
-      sort: patch.sort ?? sort,
-      typeFilter: patch.typeFilter ?? typeFilter,
-    };
-    if (patch.genre !== undefined) setGenre(patch.genre);
-    if (patch.year !== undefined) setYear(patch.year);
-    if (patch.sort !== undefined) setSort(patch.sort);
-    if (patch.typeFilter !== undefined) setTypeFilter(patch.typeFilter);
-    syncUrl(next);
-  };
-
-  const resetFilters = () => update({ genre: "all", year: "all", sort: "popular", typeFilter: "all" });
-
+  const hasActiveFilters = genre !== "all" || year !== "all" || sort !== "popular" || rating !== "all" || votes !== "all" || (showTypeFilter && typeFilter !== "all");
   const surpriseMe = () => {
-    if (!filtered.length) return;
-    const pick = filtered[Math.floor(Math.random() * filtered.length)];
-    router.push(detailHref(pick));
+    if (!results.length) return;
+    router.push(detailHref(results[Math.floor(Math.random() * results.length)]));
   };
-
-  const visible = filtered.slice(0, visibleCount);
-  const hasActiveFilters = genre !== "all" || year !== "all" || sort !== "popular" || (showTypeFilter && typeFilter !== "all");
-  const shownCounts = useMemo(() => {
-    const scope = items.filter((item) => {
-      if (!showTypeFilter || typeFilter === "all") return true;
-      return item.media_type === typeFilter;
-    });
-    return {
-      all: scope.length,
-      movie: scope.filter((i) => i.media_type === "movie").length,
-      tv: scope.filter((i) => i.media_type === "tv").length,
-    };
-  }, [items, showTypeFilter, typeFilter]);
-
-  const typeTabs: { value: TypeFilter; label: string }[] = [
+  const providerLogo = provider?.logo_path ? tmdbImage(provider.logo_path, "w154") : null;
+  const tabs: { value: TypeFilter; label: string }[] = [
     { value: "all", label: "All" },
     { value: "movie", label: "Movies" },
     { value: "tv", label: "TV Shows" },
   ];
 
   return (
-    <div data-testid="browse-page">
-      {/* Header */}
-      <div className="v3-gutter pb-2 pt-28 md:pt-32">
-        {eyebrow ? (
-          <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-amber-300/90">{eyebrow}</p>
-        ) : null}
-        <div className="mt-2 flex flex-wrap items-center gap-4">
-          {provider ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={tmdbImage(provider.logo_path, "w154") || ""}
-              alt={provider.name}
-              className="h-14 w-14 rounded-2xl object-cover shadow-xl ring-1 ring-white/10 md:h-16 md:w-16"
-            />
-          ) : null}
-          <h1 className="v3-display text-3xl font-extrabold tracking-tight text-white sm:text-4xl md:text-5xl">
-            {heading}
-          </h1>
-        </div>
-        {subtitle ? <p className="mt-3 max-w-2xl text-sm leading-relaxed text-white/55 md:text-base">{subtitle}</p> : null}
-      </div>
+    <div data-testid="browse-page" className="bf-browse-page">
+      <div className="bf-page-inner bf-catalog-inner">
+        <div className="bf-page-kicker">{provider ? "STREAMING SERVICE" : mediaType === "tv" ? "TV SERIES" : "MOVIE COLLECTION"}</div>
+        {provider ? (
+          <div className="bf-provider-head">
+            <span className="bf-provider-mark">
+              {providerLogo ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={providerLogo} alt="" />
+              ) : provider.name.slice(0, 2).toUpperCase()}
+            </span>
+            <h1 className="bf-page-title">{heading}</h1>
+          </div>
+        ) : <h1 className="bf-page-title">{heading}</h1>}
 
-      {/* Filter bar */}
-      <div className="v3-gutter mt-6">
-        <div className="v3-glass flex flex-col gap-3 rounded-2xl p-3 sm:p-4 lg:flex-row lg:items-center">
+        <div className="bf-filterbar" aria-label="Browse filters">
           {showTypeFilter ? (
-            <div
-              role="tablist"
-              aria-label="Media type"
-              className="flex shrink-0 items-center gap-1 rounded-full border border-white/10 bg-black/25 p-1"
-            >
-              {typeTabs.map((tab) => {
-                const active = typeFilter === tab.value;
-                return (
-                  <button
-                    key={tab.value}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    data-testid={`type-tab-${tab.value}`}
-                    onClick={() => update({ typeFilter: tab.value })}
-                    className={cn(
-                      "rounded-full px-4 py-1.5 text-[13px] font-medium transition",
-                      active ? "bg-white text-black" : "text-white/65 hover:text-white"
-                    )}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </div>
-          ) : null}
-
-          <div className="grid flex-1 grid-cols-2 gap-2.5 sm:grid-cols-3">
-            <select
-              aria-label="Filter by genre"
-              data-testid="filter-genre"
-              value={genre}
-              onChange={(e) => update({ genre: e.target.value })}
-              className="v3-select w-full rounded-xl border border-white/10 bg-white/[0.05] py-2.5 pl-3.5 text-sm font-medium text-white outline-none transition hover:bg-white/[0.08]"
-            >
-              <option value="all">All Genres</option>
-              {genreChoices.map((g) => (
-                <option key={g.value} value={g.value}>
-                  {g.label}
-                </option>
-              ))}
-            </select>
-
-            <select
-              aria-label="Filter by year"
-              data-testid="filter-year"
-              value={year}
-              onChange={(e) => update({ year: e.target.value })}
-              className="v3-select w-full rounded-xl border border-white/10 bg-white/[0.05] py-2.5 pl-3.5 text-sm font-medium text-white outline-none transition hover:bg-white/[0.08]"
-            >
-              <option value="all">All Years</option>
-              {yearChoices.map((y) => (
-                <option key={y} value={y}>
-                  {y}
-                </option>
-              ))}
-            </select>
-
-            <select
-              aria-label="Sort results"
-              data-testid="filter-sort"
-              value={sort}
-              onChange={(e) => update({ sort: e.target.value as SortValue })}
-              className="v3-select col-span-2 w-full rounded-xl border border-white/10 bg-white/[0.05] py-2.5 pl-3.5 text-sm font-medium text-white outline-none transition hover:bg-white/[0.08] sm:col-span-1"
-            >
-              {SORT_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  Sort: {o.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <button
-            type="button"
-            data-testid="surprise-me"
-            onClick={surpriseMe}
-            disabled={!filtered.length}
-            className="flex shrink-0 items-center justify-center gap-2 rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-semibold text-black transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <Shuffle className="h-4 w-4" aria-hidden="true" />
-            Surprise me
-          </button>
-        </div>
-
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm text-white/50">
-          <p data-testid="result-count" aria-live="polite">
-            Showing <span className="font-medium text-white/80">{visible.length}</span> of{" "}
-            <span className="font-medium text-white/80">{filtered.length}</span>{" "}
-            {filtered.length === 1 ? "title" : "titles"}
-            {showTypeFilter && typeFilter === "all" && items.some((i) => i.media_type === "movie") && items.some((i) => i.media_type === "tv")
-              ? ` · ${shownCounts.movie} movies · ${shownCounts.tv} shows`
-              : ""}
-          </p>
-          {hasActiveFilters ? (
-            <button
-              type="button"
-              data-testid="reset-filters"
-              onClick={resetFilters}
-              className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-white/70 transition hover:bg-white/10 hover:text-white"
-            >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              Reset filters
-            </button>
-          ) : null}
-        </div>
-      </div>
-
-      {/* Grid */}
-      <div className="v3-gutter mt-6 pb-10">
-        {visible.length ? (
-          <>
-            <div
-              className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 md:grid-cols-4 md:gap-x-4 lg:grid-cols-5 xl:grid-cols-6"
-              data-testid="browse-grid"
-            >
-              {visible.map((item) => (
-                <div key={`${item.media_type}-${item.id}`} className="v3-card-in">
-                  <PosterCard item={item} />
-                </div>
-              ))}
-            </div>
-            <div className="mt-10 flex flex-col items-center gap-3">
-              {visible.length < filtered.length ? (
+            <div className="bf-provider-tabs" role="tablist" aria-label="Media type">
+              {tabs.map((tab) => (
                 <button
+                  key={tab.value}
                   type="button"
-                  data-testid="load-more"
-                  onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
-                  className="rounded-full border border-white/15 bg-white/[0.06] px-7 py-3 text-sm font-semibold text-white backdrop-blur-xl transition hover:bg-white/15"
-                >
-                  Load more ({filtered.length - visible.length} remaining)
-                </button>
-              ) : (
-                <p className="text-xs text-white/35">
-                  You&apos;ve reached the end · {filtered.length} title{filtered.length === 1 ? "" : "s"}
-                </p>
-              )}
+                  role="tab"
+                  aria-selected={typeFilter === tab.value}
+                  data-testid={`type-tab-${tab.value}`}
+                  onClick={() => setTypeFilter(tab.value)}
+                  className={cn("bf-provider-tab", typeFilter === tab.value && "active")}
+                >{tab.label}</button>
+              ))}
             </div>
-          </>
-        ) : (
-          <div className="v3-glass mx-auto mt-4 flex max-w-md flex-col items-center gap-4 rounded-3xl px-6 py-12 text-center" data-testid="browse-empty">
-            <div className="flex h-14 w-14 items-center justify-center rounded-full bg-white/[0.06] text-2xl" aria-hidden="true">
-              🍿
-            </div>
-            <div>
-              <h2 className="text-lg font-semibold text-white">No titles match your filters</h2>
-              <p className="mt-1 text-sm text-white/55">Try a different genre, year or sort order.</p>
-            </div>
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-black transition hover:bg-white/90"
-            >
-              Reset filters
+          ) : null}
+          <button type="button" data-testid="surprise-me" onClick={surpriseMe} disabled={!results.length || loading} className="bf-filter-action">
+            <Shuffle className="h-4 w-4" aria-hidden="true" /> <span>Surprise me</span>
+          </button>
+          <select aria-label="Genre" data-testid="filter-genre" className="bf-filter-select" value={genre} onChange={(event) => setGenre(event.target.value)}>
+            <option value="all">Genre</option>
+            {genreChoices.map((item) => <option key={item.id} value={String(item.id)}>{item.name}</option>)}
+          </select>
+          <select aria-label="Year" data-testid="filter-year" className="bf-filter-select" value={year} onChange={(event) => setYear(event.target.value)}>
+            <option value="all">Year</option>
+            {years.map((value) => <option key={value} value={value}>{value}</option>)}
+          </select>
+          <select aria-label="Sort by" data-testid="filter-sort" className="bf-filter-select" value={sort} onChange={(event) => setSort(event.target.value as SortValue)}>
+            {SORT_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+          </select>
+          <select aria-label="Minimum rating" data-testid="filter-rating" className="bf-filter-select" value={rating} onChange={(event) => setRating(event.target.value)}>
+            <option value="all">Rating</option>
+            {RATING_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+          </select>
+          <select aria-label="Minimum votes" data-testid="filter-votes" className="bf-filter-select" value={votes} onChange={(event) => setVotes(event.target.value)}>
+            <option value="all">Votes</option>
+            {VOTE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+          </select>
+          {hasActiveFilters ? (
+            <button type="button" data-testid="reset-filters" onClick={resetFilters} className="bf-filter-action">
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" /> <span>Reset</span>
             </button>
+          ) : null}
+          <span className="bf-result-count" data-testid="result-count" aria-live="polite">
+            {loading ? "Loading…" : totalResults.toLocaleString("en-US") + " titles"}
+          </span>
+        </div>
+
+        {error ? <p role="status" className="bf-browse-error">{error}</p> : null}
+        {results.length ? (
+          <div className="bf-grid" data-testid="browse-grid">
+            {results.map((item) => (
+              <div key={`${item.media_type}-${item.id}`} className="bf-grid-card">
+                <PosterCard item={item} />
+              </div>
+            ))}
           </div>
-        )}
+        ) : !loading ? (
+          <div className="bf-empty" data-testid="browse-empty">No titles match these filters. Try changing a filter.</div>
+        ) : <div className="bf-loading" role="status">Loading titles…</div>}
+        <div ref={sentinelRef} id="bf-provider-scroll-sentinel" className="bf-provider-scroll-sentinel" aria-hidden="true" />
+        {loadingMore ? <p className="bf-loading-more" role="status">Loading more titles…</p> : null}
+        {!loading && !loadingMore && page >= totalPages && results.length ? <p className="bf-end-note">You&apos;ve reached the end.</p> : null}
       </div>
     </div>
   );
