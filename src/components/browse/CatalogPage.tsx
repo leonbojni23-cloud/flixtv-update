@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import Link from "next/link";
 import { Play } from "lucide-react";
 import { MOVIE_GENRES } from "@/lib/constants";
@@ -56,7 +56,13 @@ const GENRE_MIXES: Record<number, number[]> = {
   37: [28, 12, 18, 36, 80, 10752],
 };
 
-const GENRE_LABELS = new Map(MOVIE_GENRES.map((genre) => [genre.id, genre.name]));
+const GENRE_LABELS = new Map<number, string>([
+  [28, "Aksion"], [12, "Aventurë"], [16, "Animacion"], [35, "Komedi"],
+  [80, "Krim"], [99, "Dokumentar"], [18, "Dramë"], [10751, "Familjar"],
+  [14, "Fantazi"], [36, "Histori"], [27, "Horror"], [10402, "Muzikë"],
+  [9648, "Mister"], [10749, "Romancë"], [878, "Fantashkencë"],
+  [53, "Thriller"], [10752, "Luftë"], [37, "Western"],
+]);
 const PAGE_LIMIT = 10;
 
 function uniqueWithPosters(items: CatalogItem[]): CatalogItem[] {
@@ -90,9 +96,11 @@ function LegacyCatalogCard({ item, priority = false }: { item: CatalogItem; prio
             <span aria-hidden="true">★</span> {rating.toFixed(1)}
           </span>
         ) : null}
-        <Link href={watchHref(item)} className="legacy-catalog-hover" aria-label={"Luaj " + item.title}>
-          <span className="legacy-catalog-play"><Play size={21} fill="currentColor" aria-hidden="true" /></span>
-        </Link>
+        <span className="legacy-catalog-hover">
+          <Link href={watchHref(item)} className="legacy-catalog-play-link" aria-label={"Luaj " + item.title}>
+            <span className="legacy-catalog-play"><Play size={21} fill="currentColor" aria-hidden="true" /></span>
+          </Link>
+        </span>
       </div>
       <Link href={details} className="legacy-catalog-title" title={item.title}>{item.title}</Link>
       <span className="legacy-catalog-year">{year}{item.media_type === "tv" ? " · TV" : ""}</span>
@@ -122,22 +130,23 @@ function CatalogRow({
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
 
-  const rowKey = type + "|" + (section || "genre") + "|" + (genreIds || []).join(",");
+  const genreKey = (genreIds || []).join(",");
+  const rowKey = type + "|" + (section || "genre") + "|" + genreKey;
   const makeUrl = useCallback((pageNumber: number) => {
-    if (genreIds?.length) {
+    if (genreKey) {
       const params = new URLSearchParams({
         mediaType: type,
         page: String(pageNumber),
         limit: "20",
         sort: "popular",
         region: "AL",
-        genre: genreIds.join(","),
+        genre: genreKey,
       });
       return "/api/discover?" + params.toString();
     }
     const params = new URLSearchParams({ type, section: section || "trending", page: String(pageNumber) });
     return "/api/catalog-row?" + params.toString();
-  }, [type, section, genreIds]);
+  }, [type, section, genreKey]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -219,8 +228,8 @@ function CatalogRow({
 }
 
 export function CatalogPage({ type }: { type: MediaType }) {
-  const sections = type === "movie" ? MOVIE_SECTIONS : TV_SECTIONS;
-  const navSections = sections.slice(0, 5);
+  const sections = useMemo(() => type === "movie" ? MOVIE_SECTIONS : TV_SECTIONS, [type]);
+  const navSections = useMemo(() => sections.slice(0, 5), [sections]);
   const [selectedGenre, setSelectedGenre] = useState("");
   const [activeSection, setActiveSection] = useState(navSections[0]?.id || "");
   const genreId = Number(selectedGenre);
@@ -253,7 +262,7 @@ export function CatalogPage({ type }: { type: MediaType }) {
     : "Seriale";
   const overline = type === "movie" ? "EKRANI I MADH" : "SERIALE DHE HISTORI";
 
-  const handleJump = (event: React.MouseEvent<HTMLAnchorElement>, id: string) => {
+  const handleJump = (event: MouseEvent<HTMLAnchorElement>, id: string) => {
     event.preventDefault();
     setActiveSection(id);
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -303,7 +312,7 @@ export function CatalogPage({ type }: { type: MediaType }) {
             >
               <option value="">Zgjidh një zhanër</option>
               {MOVIE_GENRES.map((genre) => (
-                <option key={genre.id} value={String(genre.id)}>{genre.name}</option>
+                <option key={genre.id} value={String(genre.id)}>{GENRE_LABELS.get(genre.id) || genre.name}</option>
               ))}
             </select>
           </div>
