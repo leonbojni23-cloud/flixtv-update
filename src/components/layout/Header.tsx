@@ -18,18 +18,16 @@ import {
   User,
 } from "lucide-react";
 import { PillNav, type PillItem } from "./PillNav";
-import { useAuth, useLibrary, useUi } from "@/components/AppProviders";
+import { useAuth, useLibrary } from "@/components/AppProviders";
 import { cn } from "@/lib/format";
 
 export function Header() {
   const pathname = usePathname() || "/";
-  const { scrolled } = useUi();
   const { user, signOut } = useAuth();
   const { clearLibrary } = useLibrary();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  const solid = scrolled || pathname !== "/";
 
   useEffect(() => {
     setMenuOpen(false);
@@ -96,12 +94,6 @@ export function Header() {
 
   return (
     <header className="pointer-events-none fixed inset-x-0 top-[var(--v3-banner,0px)] z-50">
-      <div
-        className={cn(
-          "absolute inset-x-0 top-0 h-32 bg-linear-to-b from-[#05060b]/95 via-[#05060b]/65 to-transparent transition-opacity duration-500",
-          solid ? "opacity-100" : "opacity-0"
-        )}
-      />
       <div className="v3-gutter relative flex items-center justify-between gap-4 pt-4 md:pt-5">
         <div className="pointer-events-auto flex items-center gap-3">
           <Link aria-label="Home" className="flex items-center" href="/">

@@ -1,5 +1,5 @@
 import type { CatalogItem, Episode, MediaType, Provider, Season, TitleDetail } from "./types";
-import { MOVIE_GENRES, TV_GENRES, PROVIDER_BY_SLUG } from "./constants";
+import { MOVIE_GENRES, TV_GENRES } from "./constants";
 
 type Raw = Record<string, any>;
 type Page<T> = { page: number; results: T[]; total_pages: number; total_results: number };
@@ -342,7 +342,7 @@ export async function getGenreLists(): Promise<{ movie: { id: number; name: stri
 }
 
 function providerSlug(name: string): string {
-  const normalized = name.toLowerCase().replace(/\\+/g, " plus ").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const normalized = name.toLowerCase().replace(/\+/g, " plus ").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   if (normalized.includes("netflix")) return "netflix";
   if (normalized.includes("hbo") || normalized === "max") return "max";
   if (normalized.includes("disney")) return "disney-plus";
@@ -362,13 +362,13 @@ export async function getWatchProviders(region = "AL"): Promise<Provider[]> {
       tmdbFetch<Raw>("watch/providers/tv", { watch_region: region }, 86400),
     ]);
     const byId = new Map<number, Provider & { priority: number }>();
-    for (const [mediaType, response] of [["movie", movieList], ["tv", tvList]] as const) {
+    for (const response of [movieList, tvList]) {
       for (const raw of Array.isArray(response.results) ? response.results : []) {
         const id = numeric(raw.provider_id);
         const name = text(raw.provider_name);
         if (!id || !name || /^justwatch/i.test(name)) continue;
         const existing = byId.get(id);
-        if (existing) existing.priority = Math.min(existing.priority, numeric(raw.display_priority) || 999);
+        if (existing) existing.priority = Math.min(existing.priority, typeof raw.display_priority === "number" ? numeric(raw.display_priority) : 999);
         else {
           const fallback = PROVIDERS.find((candidate) => candidate.provider_id === id);
           byId.set(id, {
@@ -377,7 +377,7 @@ export async function getWatchProviders(region = "AL"): Promise<Provider[]> {
             name,
             logo_path: nullablePath(raw.logo_path) || "",
             color: fallback?.color || "#536174",
-            priority: numeric(raw.display_priority) || 999,
+            priority: typeof raw.display_priority === "number" ? numeric(raw.display_priority) : 999,
           });
         }
       }
