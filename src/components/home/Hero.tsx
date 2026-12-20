@@ -168,9 +168,22 @@ export function Hero({ slides }: { slides: HeroSlide[] }) {
 
   const paletteSlide = count ? slides[Math.min(active, count - 1)] : null;
   useEffect(() => {
-    if (!paletteSlide) return;
+    const rootStyle = document.documentElement.style;
+    if (!paletteSlide) {
+      rootStyle.setProperty("--flxtv-hero-artwork", "none");
+      return;
+    }
+
     const src = tmdbImage(paletteSlide.backdrop_path, "w1280") || tmdbImage(paletteSlide.poster_path, "w780");
-    if (!src) return;
+    if (!src) {
+      rootStyle.setProperty("--flxtv-hero-artwork", "none");
+      return;
+    }
+
+    // CSS can load this image without canvas pixel access, so the color wash
+    // still works when the CDN does not grant CORS.
+    const safeSrc = src.replace(/["\\]/g, "\\$&");
+    rootStyle.setProperty("--flxtv-hero-artwork", \`url("\${safeSrc}")\`);
 
     let cancelled = false;
     const image = new window.Image();
@@ -181,15 +194,25 @@ export function Hero({ slides }: { slides: HeroSlide[] }) {
       try {
         const colors = extractHeroPalette(image);
         if (!colors.length) return;
-        window.dispatchEvent(new CustomEvent("flxtv:hero-palette", {
-          detail: { ...colors[0], colors },
-        }));
+
+        const selected = [
+          colors[0],
+          colors[1] || colors[0],
+          colors[2] || colors[1] || colors[0],
+        ];
+        const alpha = [0.19, 0.125, 0.09];
+        selected.forEach((color, index) => {
+          rootStyle.setProperty(
+            \`--flxtv-hero-color-\${index + 1}\`,
+            \`rgba(\${color.r}, \${color.g}, \${color.b}, \${alpha[index]})\`
+          );
+        });
       } catch {
-        // Keep the last valid palette if the image CDN does not allow pixel access.
+        // The blurred CSS artwork remains the reliable color source if CORS blocks sampling.
       }
     };
     image.onerror = () => {
-      // Preserve the last valid colors if this artwork cannot be loaded.
+      // The CSS artwork layer still attempts to load the same URL without canvas access.
     };
     image.src = src;
 
