@@ -1,5 +1,5 @@
 import type { CatalogItem, Episode, MediaType, Provider, Season, TitleDetail } from "./types";
-import { MOVIE_GENRES, TV_GENRES } from "./constants";
+import { MOVIE_GENRES, TV_GENRES, PROVIDERS } from "./constants";
 
 type Raw = Record<string, any>;
 type Page<T> = { page: number; results: T[]; total_pages: number; total_results: number };
