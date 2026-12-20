@@ -92,8 +92,8 @@ export function CanvasBackground() {
         centerX, centerY, 0,
         centerX, centerY, radius
       );
-      gradient.addColorStop(0, \`rgba(\${color.r},\${color.g},\${color.b},\${opacity})\`);
-      gradient.addColorStop(0.42, \`rgba(\${color.r},\${color.g},\${color.b},\${opacity * 0.34})\`);
+      gradient.addColorStop(0, `rgba(${color.r},${color.g},${color.b},${opacity})`);
+      gradient.addColorStop(0.42, `rgba(${color.r},${color.g},${color.b},${opacity * 0.34})`);
       gradient.addColorStop(1, "rgba(0,0,0,0)");
       ctx.fillStyle = gradient;
       ctx.fillRect(0, 0, width, height);
