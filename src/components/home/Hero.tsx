@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Info, Play, Plus, Star } from "lucide-react";
 import { useLibrary, useSettings } from "@/components/AppProviders";
-import { TrailerModal } from "@/components/ui/TrailerModal";
 import { cn, detailHref, formatRuntime, rating, tmdbImage, watchHref } from "@/lib/format";
 import type { MediaType } from "@/lib/types";
 
@@ -33,7 +32,6 @@ export function Hero({ slides }: { slides: HeroSlide[] }) {
   const [active, setActive] = useState(0);
   const [cycle, setCycle] = useState(0);
   const [paused, setPaused] = useState(false);
-  const [trailerKey, setTrailerKey] = useState<string | null>(null);
   const [failedLogoKey, setFailedLogoKey] = useState<string | null>(null);
   const { settings, hydrated } = useSettings();
   const { isInWatchlist, toggleWatchlist } = useLibrary();
@@ -135,7 +133,6 @@ export function Hero({ slides }: { slides: HeroSlide[] }) {
   const genres = (slide.genres || []).slice(0, 3);
   const runtime = formatRuntime(slide.runtime);
   const inList = isInWatchlist(slide.media_type, slide.id);
-  const hasTrailer = Boolean(slide.trailer_key && settings.trailers);
 
   const toggleList = () => {
     toggleWatchlist({
@@ -289,17 +286,6 @@ export function Hero({ slides }: { slides: HeroSlide[] }) {
                   <Info className="h-[22px] w-[22px]" aria-hidden="true" />
                 </Link>
               </div>
-              {hasTrailer ? (
-                <button
-                  type="button"
-                  onClick={() => setTrailerKey(slide.trailer_key)}
-                  aria-label={`Watch trailer for ${slide.title}`}
-                  data-testid="hero-trailer"
-                  className="flex h-12 w-12 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white backdrop-blur-xl transition hover:bg-white/20"
-                >
-                  <Play className="ml-0.5 h-5 w-5" aria-hidden="true" />
-                </button>
-              ) : null}
             </div>
           </div>
         </div>
@@ -341,7 +327,6 @@ export function Hero({ slides }: { slides: HeroSlide[] }) {
         </div>
       ) : null}
 
-      <TrailerModal trailerKey={trailerKey} title={slide.title} onClose={() => setTrailerKey(null)} />
     </section>
   );
 }
