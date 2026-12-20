@@ -93,7 +93,7 @@ export function Header() {
   };
 
   return (
-    <header className="pointer-events-none fixed inset-x-0 top-[var(--v3-banner,0px)] z-50">
+    <header className="pointer-events-none fixed inset-x-0 top-[var(--v3-banner,0px)] z-50 bg-transparent shadow-none">
       <div className="v3-gutter relative flex items-center justify-between gap-4 pt-4 md:pt-5">
         <div className="pointer-events-auto flex items-center gap-3">
           <Link aria-label="Home" className="flex items-center" href="/">
@@ -117,7 +117,7 @@ export function Header() {
           <Link
             aria-label="Search"
             href="/search"
-            className="pointer-events-auto flex h-10 w-10 items-center justify-center rounded-full border border-white/[0.09] bg-white/[0.06] text-white shadow-[0_10px_40px_rgba(0,0,0,0.35)] backdrop-blur-2xl backdrop-saturate-150"
+            className="pointer-events-auto flex h-10 w-10 items-center justify-center rounded-full border border-white/[0.09] bg-white/[0.06] text-white backdrop-blur-2xl backdrop-saturate-150"
           >
             <Search className="h-[18px] w-[18px]" aria-hidden="true" />
           </Link>
@@ -130,7 +130,7 @@ export function Header() {
               aria-expanded={menuOpen}
               onClick={() => setMenuOpen((o) => !o)}
               className={cn(
-                "flex h-10 w-10 items-center justify-center rounded-full border border-white/[0.09] bg-white/[0.06] text-white shadow-[0_10px_40px_rgba(0,0,0,0.35)] backdrop-blur-2xl backdrop-saturate-150 transition",
+                "flex h-10 w-10 items-center justify-center rounded-full border border-white/[0.09] bg-white/[0.06] text-white backdrop-blur-2xl backdrop-saturate-150 transition",
                 menuOpen && "bg-white text-black"
               )}
             >

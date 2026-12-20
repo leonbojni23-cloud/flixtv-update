@@ -175,7 +175,7 @@ export function PillNav({ items, variant, className }: PillNavProps) {
       onPointerLeave={() => setHovered(null)}
       className={cn(
         "pointer-events-auto relative hidden items-center gap-1 rounded-full p-1.5 transition-colors duration-500 md:flex",
-        "border border-white/[0.09] bg-white/[0.06] shadow-[0_10px_40px_rgba(0,0,0,0.35)] backdrop-blur-2xl backdrop-saturate-150",
+        "border border-white/[0.09] bg-white/[0.06] backdrop-blur-2xl backdrop-saturate-150",
         className
       )}
     >

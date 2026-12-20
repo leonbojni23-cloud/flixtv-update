@@ -271,7 +271,7 @@ export function Hero({ slides }: { slides: HeroSlide[] }) {
               <Link
                 href={detailHref(slide)}
                 data-testid="hero-more-info"
-                className="v3-glass flex h-12 w-[150px] items-center justify-center gap-2 rounded-full px-5 text-[15px] font-semibold text-white transition hover:bg-white/15"
+                className="v3-hero-utility flex h-12 w-[150px] items-center justify-center gap-2 rounded-full px-5 text-[15px] font-semibold text-white transition hover:bg-white/20"
               >
                 <Info className="h-5 w-5" aria-hidden="true" />
                 More Info
@@ -283,10 +283,8 @@ export function Hero({ slides }: { slides: HeroSlide[] }) {
                 aria-pressed={inList}
                 data-testid="hero-watchlist"
                 className={cn(
-                  "flex h-12 w-[150px] items-center justify-center gap-2 rounded-full border px-5 text-[15px] font-semibold backdrop-blur-xl transition",
-                  inList
-                    ? "border-amber-300/40 bg-amber-400 text-black hover:bg-amber-300"
-                    : "border-white/15 bg-white/10 text-white hover:bg-white/20"
+                  "v3-hero-utility flex h-12 w-[150px] items-center justify-center gap-2 rounded-full px-5 text-[15px] font-semibold transition",
+                  inList && "is-saved"
                 )}
               >
                 {inList ? <Check className="h-5 w-5" aria-hidden="true" /> : <Plus className="h-5 w-5" aria-hidden="true" />}
