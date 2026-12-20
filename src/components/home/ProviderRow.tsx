@@ -47,8 +47,16 @@ export function ProviderRow({ providers }: { providers: Provider[] }) {
                   alt={provider.name}
                   loading="lazy"
                   decoding="async"
-                  className="relative z-10 block object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.16)]"
-                  style={{ width: 80, height: 80, maxWidth: 80, maxHeight: 80, objectFit: "contain" }}
+                  className="absolute inset-0 z-10 h-full w-full rounded-[19px] object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.16)]"
+                  style={{
+                    width: "100%",
+                    height: "100%",
+                    maxWidth: "100%",
+                    maxHeight: "100%",
+                    objectFit: "contain",
+                    borderRadius: 19,
+                    boxSizing: "border-box",
+                  }}
                   src={initialLogo}
                   onError={(event) => {
                     const image = event.currentTarget;
