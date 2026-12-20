@@ -25,6 +25,87 @@ export interface HeroSlide {
   runtime?: number | null;
 }
 
+interface PaletteColor {
+  r: number;
+  g: number;
+  b: number;
+}
+
+/** Extract up to three distinct, weighted color notes from a tiny image sample. */
+function extractHeroPalette(image: HTMLImageElement): PaletteColor[] {
+  const canvas = document.createElement("canvas");
+  canvas.width = 48;
+  canvas.height = 30;
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (!context) return [];
+
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+  const bins = new Map<number, { r: number; g: number; b: number; weight: number }>();
+
+  for (let i = 0; i < pixels.length; i += 4) {
+    const alpha = pixels[i + 3] / 255;
+    if (alpha < 0.45) continue;
+
+    const r = pixels[i];
+    const g = pixels[i + 1];
+    const b = pixels[i + 2];
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const brightness = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+    if (brightness < 0.055 || brightness > 0.95) continue;
+
+    const saturation = max === 0 ? 0 : (max - min) / max;
+    const midtone = 1 - Math.min(1, Math.abs(brightness - 0.46) / 0.46);
+    const weight = alpha * (0.32 + saturation * 1.05) * (0.62 + midtone * 0.38);
+    const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
+    const bin = bins.get(key) || { r: 0, g: 0, b: 0, weight: 0 };
+    bin.r += r * weight;
+    bin.g += g * weight;
+    bin.b += b * weight;
+    bin.weight += weight;
+    bins.set(key, bin);
+  }
+
+  const candidates = Array.from(bins.values())
+    .filter((bin) => bin.weight > 0)
+    .map((bin) => ({
+      r: Math.round(bin.r / bin.weight),
+      g: Math.round(bin.g / bin.weight),
+      b: Math.round(bin.b / bin.weight),
+      weight: bin.weight,
+    }))
+    .sort((a, b) => b.weight - a.weight);
+
+  const selected: PaletteColor[] = [];
+  const remaining = [...candidates];
+  while (selected.length < 3 && remaining.length) {
+    let bestIndex = -1;
+    let bestScore = -1;
+    for (let i = 0; i < remaining.length; i++) {
+      const candidate = remaining[i];
+      const distance = selected.length
+        ? Math.min(...selected.map((color) => Math.hypot(
+            candidate.r - color.r,
+            candidate.g - color.g,
+            candidate.b - color.b
+          )))
+        : 255;
+      if (selected.length && distance < 48) continue;
+      const score = candidate.weight * Math.min(1, distance / 110);
+      if (score > bestScore) {
+        bestScore = score;
+        bestIndex = i;
+      }
+    }
+    if (bestIndex < 0) break;
+    const [chosen] = remaining.splice(bestIndex, 1);
+    selected.push({ r: chosen.r, g: chosen.g, b: chosen.b });
+  }
+
+  return selected;
+}
+
 const SLIDE_MS = 8000;
 
 export function Hero({ slides }: { slides: HeroSlide[] }) {
@@ -90,35 +171,34 @@ export function Hero({ slides }: { slides: HeroSlide[] }) {
     if (!paletteSlide) return;
     const src = tmdbImage(paletteSlide.backdrop_path, "w1280") || tmdbImage(paletteSlide.poster_path, "w780");
     if (!src) return;
+
     let cancelled = false;
     const image = new window.Image();
     image.crossOrigin = "anonymous";
+    image.decoding = "async";
     image.onload = () => {
       if (cancelled) return;
       try {
-        const canvas = document.createElement("canvas");
-        canvas.width = 36; canvas.height = 24;
-        const context = canvas.getContext("2d", { willReadFrequently: true });
-        if (!context) return;
-        context.drawImage(image, 0, 0, canvas.width, canvas.height);
-        const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
-        let red = 0, green = 0, blue = 0, total = 0;
-        for (let i = 0; i < pixels.length; i += 16) {
-          const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2], alpha = pixels[i + 3] / 255;
-          const max = Math.max(r, g, b), min = Math.min(r, g, b), brightness = max / 255;
-          if (alpha < 0.5 || brightness < 0.16) continue;
-          const saturation = max === 0 ? 0 : (max - min) / max;
-          const weight = alpha * (0.25 + saturation) * brightness;
-          red += r * weight; green += g * weight; blue += b * weight; total += weight;
-        }
-        if (total > 0) window.dispatchEvent(new CustomEvent("flxtv:hero-palette", {
-          detail: { r: Math.round(red / total), g: Math.round(green / total), b: Math.round(blue / total) },
+        const colors = extractHeroPalette(image);
+        if (!colors.length) return;
+        window.dispatchEvent(new CustomEvent("flxtv:hero-palette", {
+          detail: { ...colors[0], colors },
         }));
-      } catch { /* Keep the last safe palette if the CDN blocks pixel access. */ }
+      } catch {
+        // Keep the last valid palette if the image CDN does not allow pixel access.
+      }
+    };
+    image.onerror = () => {
+      // Preserve the last valid colors if this artwork cannot be loaded.
     };
     image.src = src;
-    return () => { cancelled = true; image.onload = null; };
-  }, [paletteSlide?.backdrop_path, paletteSlide?.poster_path]);
+
+    return () => {
+      cancelled = true;
+      image.onload = null;
+      image.onerror = null;
+    };
+  }, [paletteSlide?.id, paletteSlide?.media_type, paletteSlide?.backdrop_path, paletteSlide?.poster_path]);
 
   if (!count) return null;
 
