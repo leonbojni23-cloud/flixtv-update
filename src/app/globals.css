@@ -1003,3 +1003,15 @@ input[type="search"]::-webkit-search-cancel-button {
 @media (max-width: 370px) {
   .legacy-catalog-row { grid-auto-columns: 128px; }
 }
+
+/* Preserve the old card action split: poster opens details, Play opens playback. */
+.legacy-catalog-rating { pointer-events: none; }
+.legacy-catalog-hover { pointer-events: none; }
+.legacy-catalog-play-link {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  pointer-events: auto;
+  text-decoration: none;
+}
