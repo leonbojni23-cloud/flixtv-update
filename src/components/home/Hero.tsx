@@ -183,7 +183,7 @@ export function Hero({ slides }: { slides: HeroSlide[] }) {
     // CSS can load this image without canvas pixel access, so the color wash
     // still works when the CDN does not grant CORS.
     const safeSrc = src.replace(/["\\]/g, "\\$&");
-    rootStyle.setProperty("--flxtv-hero-artwork", \`url("\${safeSrc}")\`);
+    rootStyle.setProperty("--flxtv-hero-artwork", 'url("' + safeSrc + '")');
 
     let cancelled = false;
     const image = new window.Image();
