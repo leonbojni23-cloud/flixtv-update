@@ -1,4 +1,4 @@
-// BoredFlix service-worker registration
+// FLIXTV service-worker registration
 (function () {
   if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
   if (window.location.protocol !== "https:" && window.location.hostname !== "localhost" && window.location.hostname !== "127.0.0.1") return;
