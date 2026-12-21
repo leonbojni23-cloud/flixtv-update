@@ -34,12 +34,12 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
   const [{ id }, search] = await Promise.all([params, searchParams]);
   const numericId = parseId(id);
   const detail = numericId ? await getTitleDetail("tv", numericId) : null;
-  if (!detail) return { title: { absolute: "TV Show Not Found | BoredFlix" }, robots: { index: false, follow: false } };
+  if (!detail) return { title: { absolute: "TV Show Not Found | FLIXTV" }, robots: { index: false, follow: false } };
   const episode = resolveEpisode(detail, search);
-  const name = "Watch " + detail.title + " Season " + episode.season + " Episode " + episode.episode + " Online Free | BoredFlix";
+  const name = "Watch " + detail.title + " Season " + episode.season + " Episode " + episode.episode + " Online Free | FLIXTV";
   return {
     title: { absolute: name },
-    description: ("Stream " + detail.title + " S" + episode.season + " E" + episode.episode + (episode.episodeName ? " \"" + episode.episodeName + "\"" : "") + " online free in HD on BoredFlix. " + detail.overview.slice(0, 120)).trim(),
+    description: ("Stream " + detail.title + " S" + episode.season + " E" + episode.episode + (episode.episodeName ? " \"" + episode.episodeName + "\"" : "") + " online free in HD on FLIXTV. " + detail.overview.slice(0, 120)).trim(),
     alternates: { canonical: "/watch/tv/" + detail.id + "?season=" + episode.season + "&episode=" + episode.episode },
     robots: { index: false, follow: true },
   };
