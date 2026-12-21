@@ -99,7 +99,7 @@ export function Header() {
           <Link aria-label="Home" className="flex items-center" href="/">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              alt="BoredFlix"
+              alt="FLIXTV"
               draggable={false}
               width={320}
               height={199}
@@ -200,7 +200,7 @@ export function Header() {
             >
               <MonitorPlay className="h-4 w-4" /> Reset local library
             </button>
-            <p className="px-3 pb-1 pt-2 text-[10px] uppercase tracking-widest text-white/35">BoredFlix clone · v1.0.0</p>
+            <p className="px-3 pb-1 pt-2 text-[10px] uppercase tracking-widest text-white/35">FLIXTV clone · v1.0.0</p>
           </div>
         ) : null}
       </div>
