@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { BrowseView } from "@/components/browse/BrowseView";
-import { getBrowseItems } from "@/lib/tmdb";
+import { getDiscoverPage } from "@/lib/tmdb";
 
 export const metadata: Metadata = {
   title: { absolute: "Watch TV Shows Online Free in HD | FLIXTV" },
@@ -14,14 +14,25 @@ interface PageProps {
 
 export default async function BrowseTvPage({ searchParams }: PageProps) {
   const sp = await searchParams;
-  const items = await getBrowseItems("tv", 1);
+  const initialPage = await getDiscoverPage({
+    mediaType: "tv",
+    page: 1,
+    sort: sp.sort,
+    genre: sp.genre,
+    year: sp.year,
+    rating: sp.rating,
+    votes: sp.votes,
+    region: "AL",
+  });
   return (
     <BrowseView
       key={(sp.sort || "") + "|" + (sp.genre || "") + "|" + (sp.year || "") + "|" + (sp.rating || "") + "|" + (sp.votes || "")}
       eyebrow="Browse"
       heading="TV Shows"
       subtitle="Binge-worthy series, limited events and returning favorites — find your next show and start watching."
-      items={items}
+      items={initialPage.results}
+      initialTotalPages={initialPage.total_pages}
+      initialTotalResults={initialPage.total_results}
       initialSort={sp.sort}
       initialGenre={sp.genre}
       initialYear={sp.year}

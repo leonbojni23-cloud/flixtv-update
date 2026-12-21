@@ -26,9 +26,11 @@ export default async function MovieDetailPage({ params }: PageProps) {
   const { id } = await params;
   const numericId = parseId(id);
   if (!numericId) notFound();
-  const detail = await getTitleDetail("movie", numericId);
+  const [detail, similar] = await Promise.all([
+    getTitleDetail("movie", numericId),
+    getSimilarItems("movie", numericId, 20),
+  ]);
   if (!detail) notFound();
-  const similar = await getSimilarItems("movie", numericId, 20);
   return (
     <>
       <JsonLd data={detailJsonLd(detail)} />

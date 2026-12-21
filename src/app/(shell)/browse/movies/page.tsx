@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { BrowseView } from "@/components/browse/BrowseView";
-import { getBrowseItems } from "@/lib/tmdb";
+import { getDiscoverPage } from "@/lib/tmdb";
 
 export const metadata: Metadata = {
   title: { absolute: "Watch Movies Online Free in HD | FLIXTV" },
@@ -14,14 +14,25 @@ interface PageProps {
 
 export default async function BrowseMoviesPage({ searchParams }: PageProps) {
   const sp = await searchParams;
-  const items = await getBrowseItems("movie", 1);
+  const initialPage = await getDiscoverPage({
+    mediaType: "movie",
+    page: 1,
+    sort: sp.sort,
+    genre: sp.genre,
+    year: sp.year,
+    rating: sp.rating,
+    votes: sp.votes,
+    region: "AL",
+  });
   return (
     <BrowseView
       key={(sp.sort || "") + "|" + (sp.genre || "") + "|" + (sp.year || "") + "|" + (sp.rating || "") + "|" + (sp.votes || "")}
       eyebrow="Browse"
       heading="Movies"
       subtitle="Blockbusters, thrillers, sci-fi and more — filter the collection and start streaming in one click."
-      items={items}
+      items={initialPage.results}
+      initialTotalPages={initialPage.total_pages}
+      initialTotalResults={initialPage.total_results}
       initialSort={sp.sort}
       initialGenre={sp.genre}
       initialYear={sp.year}
