@@ -21,9 +21,9 @@ export function Footer() {
     <footer className="v3-footer relative z-10 mt-10 border-t border-transparent backdrop-blur-xl">
       <div className="v3-gutter grid gap-10 py-12 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
         <div>
-          <Link href="/" className="inline-flex items-center gap-2" aria-label="BoredFlix home">
+          <Link href="/" className="inline-flex items-center gap-2" aria-label="FLIXTV home">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brand/logo.svg" alt="BoredFlix" width={220} height={51} className="h-9 w-auto" />
+            <img src="/brand/logo.svg" alt="FLIXTV" width={220} height={51} className="h-9 w-auto" />
           </Link>
           <p className="mt-4 max-w-sm text-sm leading-relaxed text-white/50">
             Your destination for discovering movies and TV shows. Stream, explore and enjoy — built as an
@@ -63,7 +63,7 @@ export function Footer() {
       </div>
       <div className="border-t border-white/[0.06]">
         <div className="v3-gutter flex flex-col items-start justify-between gap-2 py-5 text-xs text-white/35 sm:flex-row sm:items-center">
-          <p>© 2026 BoredFlix Clone. All rights reserved.</p>
+          <p>© 2026 FLIXTV. All rights reserved.</p>
           <p>
             Educational clone · v1.0.0 · <span className="text-white/50">Made for movie lovers</span>
           </p>
