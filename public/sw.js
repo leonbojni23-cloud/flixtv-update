@@ -1,5 +1,5 @@
-/* BoredFlix service worker — caches static assets only (never HTML or API responses). */
-const CACHE = "boredflix-static-v1";
+/* FLIXTV service worker — caches static assets only (never HTML or API responses). */
+const CACHE = "flixtv-static-v1";
 const PRECACHE = ["/", "/manifest.json", "/brand/logo.svg", "/brand/favicon.svg", "/brand/icon-192.png"];
 const STATIC_PREFIXES = ["/_next/static/", "/brand/", "/images/"];
 
