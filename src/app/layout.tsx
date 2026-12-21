@@ -14,6 +14,11 @@ export const metadata: Metadata = {
   description:
     "Watch free movies and TV shows online in HD. Stream trending films, popular series and anime with no sign up required on FLIXTV.",
   applicationName: APP_NAME,
+  appleWebApp: {
+    capable: true,
+    title: APP_NAME,
+    statusBarStyle: "black-translucent",
+  },
   manifest: "/manifest.json",
   icons: {
     icon: [
