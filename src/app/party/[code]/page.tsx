@@ -11,8 +11,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const normalized = normalizePartyCode(code);
   const label = normalized ? formatPartyCode(normalized) : "Room";
   return {
-    title: { absolute: `Watch Party ${label} — Watch Together | BoredFlix` },
-    description: `Join the BoredFlix watch party room ${label} and watch together in sync with live chat.`,
+    title: { absolute: `Watch Party ${label} — Watch Together | FLIXTV` },
+    description: `Join the FLIXTV watch party room ${label} and watch together in sync with live chat.`,
     robots: { index: false, follow: false },
   };
 }
