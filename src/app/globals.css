@@ -1271,11 +1271,7 @@ input[type="search"]::-webkit-search-cancel-button {
   --flxtv-hero-color-1: rgba(108, 112, 130, .25);
   --flxtv-hero-color-2: rgba(108, 112, 130, .17);
   --flxtv-hero-color-3: rgba(108, 112, 130, .12);
-  /* The palette values are updated on :root by Hero, so transitions belong here. */
-  transition:
-    --flxtv-hero-color-1 6.2s cubic-bezier(.22,.61,.36,1),
-    --flxtv-hero-color-2 7s cubic-bezier(.22,.61,.36,1),
-    --flxtv-hero-color-3 7.8s cubic-bezier(.22,.61,.36,1);
+
 }
 .flxtv-ambient-artwork {
   inset: -15%;
