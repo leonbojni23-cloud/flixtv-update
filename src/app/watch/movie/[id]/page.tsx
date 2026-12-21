@@ -16,11 +16,11 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { id } = await params;
   const numericId = parseId(id);
   const detail = numericId ? await getTitleDetail("movie", numericId) : null;
-  if (!detail) return { title: { absolute: "Movie Not Found | BoredFlix" }, robots: { index: false, follow: false } };
+  if (!detail) return { title: { absolute: "Movie Not Found | FLIXTV" }, robots: { index: false, follow: false } };
   const year = detail.release_date ? " (" + detail.release_date.slice(0, 4) + ")" : "";
   return {
-    title: { absolute: "Watch " + detail.title + year + " Online Free | BoredFlix" },
-    description: ("Stream " + detail.title + year + " online free in HD on BoredFlix. " + detail.overview.slice(0, 140)).trim(),
+    title: { absolute: "Watch " + detail.title + year + " Online Free | FLIXTV" },
+    description: ("Stream " + detail.title + year + " online free in HD on FLIXTV. " + detail.overview.slice(0, 140)).trim(),
     alternates: { canonical: "/watch/movie/" + detail.id },
     robots: { index: false, follow: true },
   };
