@@ -3,8 +3,8 @@ import { BrowseView } from "@/components/browse/BrowseView";
 import { getAnimeCatalog } from "@/lib/tmdb";
 
 export const metadata: Metadata = {
-  title: { absolute: "Watch Anime Online Free in HD | BoredFlix" },
-  description: "Browse and watch popular anime series online free. Discover trending and top-rated anime on BoredFlix.",
+  title: { absolute: "Watch Anime Online Free in HD | FLIXTV" },
+  description: "Browse and watch popular anime series online free. Discover trending and top-rated anime on FLIXTV.",
   alternates: { canonical: "/browse/anime" },
 };
 
