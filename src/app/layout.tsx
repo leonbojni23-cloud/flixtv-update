@@ -8,11 +8,11 @@ import { APP_NAME, SITE_URL } from "@/lib/constants";
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "Watch Free Movies & TV Shows Online | BoredFlix",
+    default: "Watch Free Movies & TV Shows Online | FLIXTV",
     template: "%s",
   },
   description:
-    "Watch free movies and TV shows online in HD. Stream trending films, popular series and anime with no sign up required on BoredFlix.",
+    "Watch free movies and TV shows online in HD. Stream trending films, popular series and anime with no sign up required on FLIXTV.",
   applicationName: APP_NAME,
   manifest: "/manifest.json",
   icons: {
@@ -25,15 +25,15 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     siteName: APP_NAME,
-    title: "Watch Free Movies & TV Shows Online | BoredFlix",
+    title: "Watch Free Movies & TV Shows Online | FLIXTV",
     description:
       "Watch free movies and TV shows online in HD. Stream trending films, popular series and anime with no sign up required.",
     url: "/",
-    images: [{ url: "/brand/icon-512.png", width: 512, height: 512, alt: "BoredFlix" }],
+    images: [{ url: "/brand/icon-512.png", width: 512, height: 512, alt: "FLIXTV" }],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Watch Free Movies & TV Shows Online | BoredFlix",
+    title: "Watch Free Movies & TV Shows Online | FLIXTV",
     description: "Stream trending films, popular series and anime in HD with no sign up required.",
     images: ["/brand/icon-512.png"],
   },
