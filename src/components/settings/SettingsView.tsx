@@ -69,7 +69,7 @@ export function SettingsView() {
         Settings
       </h1>
       <p className="mt-3 max-w-2xl text-sm text-white/55 md:text-base">
-        Personalize how BoredFlix looks and plays. Everything is stored locally in your browser — no account or
+        Personalize how FLIXTV looks and plays. Everything is stored locally in your browser — no account or
         server is required.
       </p>
 
@@ -251,7 +251,7 @@ export function SettingsView() {
             </span>
             <div>
               <h2 className="text-base font-semibold text-white">Data &amp; storage</h2>
-              <p className="text-xs text-white/45">BoredFlix keeps your library and preferences in this browser only.</p>
+              <p className="text-xs text-white/45">FLIXTV keeps your library and preferences in this browser only.</p>
             </div>
           </div>
           <div className="flex flex-wrap gap-2.5">
