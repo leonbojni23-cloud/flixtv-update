@@ -9,7 +9,7 @@ import { TopTenRow } from "@/components/home/TopTenRow";
 import { PosterRow } from "@/components/home/PosterRow";
 
 export const metadata: Metadata = {
-  title: { absolute: "Watch Free Movies & TV Shows Online | BoredFlix" },
+  title: { absolute: "Watch Free Movies & TV Shows Online | FLIXTV" },
   description: "Watch free movies and TV shows online. Stream thousands of HD titles with no sign up required.",
   alternates: { canonical: "/" },
 };
@@ -23,7 +23,7 @@ export default async function HomePage() {
   const websiteLd = {
     "@context": "https://schema.org",
     "@type": "WebSite",
-    name: "BoredFlix",
+    name: "FLIXTV",
     url: SITE_URL,
     description: "Watch free movies and TV shows online. Stream thousands of HD titles with no sign up required.",
     potentialAction: {
@@ -35,7 +35,7 @@ export default async function HomePage() {
   const orgLd = {
     "@context": "https://schema.org",
     "@type": "Organization",
-    name: "BoredFlix",
+    name: "FLIXTV",
     url: SITE_URL,
     logo: { "@type": "ImageObject", url: SITE_URL + "/brand/logo.svg" },
     sameAs: [],
