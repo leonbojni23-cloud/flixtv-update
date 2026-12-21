@@ -18,7 +18,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { id } = await params;
   const numericId = parseId(id);
   const detail = numericId ? await getTitleDetail("tv", numericId) : null;
-  if (!detail) return { title: { absolute: "TV Show Not Found | BoredFlix" } };
+  if (!detail) return { title: { absolute: "TV Show Not Found | FLIXTV" } };
   return detailMetadata(detail);
 }
 
