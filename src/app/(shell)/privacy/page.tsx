@@ -4,9 +4,9 @@ import { ArrowRight, Database, Globe2, Lock, Mail, ShieldCheck } from "lucide-re
 import { PageHero } from "@/components/pages/PageHero";
 
 export const metadata: Metadata = {
-  title: { absolute: "Privacy Policy | BoredFlix" },
+  title: { absolute: "Privacy Policy | FLIXTV" },
   description:
-    "How BoredFlix handles data. This educational clone keeps your library, settings and watch-party chat in your browser and never sends personal data to a server.",
+    "How FLIXTV handles data. This educational clone keeps your library, settings and watch-party chat in your browser and never sends personal data to a server.",
   alternates: { canonical: "/privacy" },
 };
 
@@ -16,7 +16,7 @@ const STORAGE_ITEMS: { key: string; label: string; purpose: string }[] = [
   { key: "continueWatching", label: "Continue watching", purpose: "Playback positions, durations and the demo server you used." },
   { key: "lp:pos:*", label: "Playback markers", purpose: "Lightweight resume timestamps for each movie or episode." },
   { key: "watchedHistory", label: "Watch history", purpose: "Episodes and movies you marked or finished watching." },
-  { key: "boredflix_user · boredflix_token", label: "Demo profile", purpose: "The optional local-only display name and email you type on the Settings page." },
+  { key: "flixtv_user · flixtv_token", label: "Demo profile", purpose: "The optional local-only display name and email you type on the Settings page." },
   { key: "bf_parties · bf_party_name · bf-party-chat-*", label: "Watch parties", purpose: "Rooms you created, your chat nickname and recent room chat." },
   { key: "bf_demo_line", label: "IPTV demo line", purpose: "The sample activation code generated on the IPTV page." },
   { key: "bf_banner_dismissed", label: "Banner preference", purpose: "Remembers that you closed the top announcement banner." },
@@ -29,7 +29,7 @@ const SECTIONS = [
     body: (
       <>
         <p>
-          BoredFlix (this site, the &ldquo;clone&rdquo;) is an educational re-creation of a movie and TV discovery
+          FLIXTV (this site, the &ldquo;clone&rdquo;) is an educational re-creation of a movie and TV discovery
           experience. We designed it so that you can use every feature without handing over personal information.
           There is no backend account system, no analytics pipeline and no advertising network in this project.
         </p>
@@ -173,7 +173,7 @@ export default function PrivacyPage() {
         accent="in your browser."
         intro={
           <p>
-            BoredFlix is built privacy-first. No accounts on a server, no trackers, no ad networks. This page
+            FLIXTV is built privacy-first. No accounts on a server, no trackers, no ad networks. This page
             explains exactly what is stored locally and which third parties load when you browse or press play.
           </p>
         }
