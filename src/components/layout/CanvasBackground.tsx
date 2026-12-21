@@ -12,8 +12,8 @@ interface Star {
   sp: number;
 }
 
-const STAR_COUNT = 48;
-const FRAME_INTERVAL = 1000 / 20;
+const STAR_COUNT = 108;
+const FRAME_INTERVAL = 1000 / 30;
 
 /**
  * Low-cost global ambient layer. The active Hero artwork supplies its color
@@ -63,7 +63,7 @@ export function CanvasBackground() {
     const reduceMotion =
       settings.reduceMotion ||
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.35);
     const stars: Star[] = Array.from({ length: STAR_COUNT }, () => ({
       x: Math.random(),
       y: Math.random(),
@@ -101,34 +101,16 @@ export function CanvasBackground() {
     draw(performance.now());
 
     let animationFrame = 0;
-    let previousFrame = 0;
-    const loop = (time: number) => {
-      if (!previousFrame || time - previousFrame >= FRAME_INTERVAL) {
-        previousFrame = time;
-        draw(time);
-      }
-      animationFrame = window.requestAnimationFrame(loop);
-    };
-    const startAnimation = () => {
-      if (!reduceMotion && !document.hidden && !animationFrame) {
-        previousFrame = 0;
-        animationFrame = window.requestAnimationFrame(loop);
-      }
-    };
-    const stopAnimation = () => {
-      if (animationFrame) window.cancelAnimationFrame(animationFrame);
-      animationFrame = 0;
-    };
-    const onVisibilityChange = () => {
-      if (document.hidden) stopAnimation();
-      else {
-        draw(performance.now());
-        startAnimation();
-      }
-    };
     if (!reduceMotion) {
-      startAnimation();
-      document.addEventListener("visibilitychange", onVisibilityChange);
+      let previousFrame = 0;
+      const loop = (time: number) => {
+        if (!previousFrame || time - previousFrame >= FRAME_INTERVAL) {
+          previousFrame = time;
+          draw(time);
+        }
+        animationFrame = window.requestAnimationFrame(loop);
+      };
+      animationFrame = window.requestAnimationFrame(loop);
     }
 
     const observer = new ResizeObserver(() => {
@@ -138,8 +120,7 @@ export function CanvasBackground() {
     observer.observe(canvas);
 
     return () => {
-      stopAnimation();
-      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.cancelAnimationFrame(animationFrame);
       observer.disconnect();
     };
   }, [settings.reduceMotion]);

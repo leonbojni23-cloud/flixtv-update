@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Clapperboard, RotateCcw, Search, Tv, X } from "lucide-react";
 import { PosterCard } from "@/components/ui/PosterCard";
 import { cn } from "@/lib/format";
@@ -30,15 +30,16 @@ export function SearchView({
   const [query, setQuery] = useState(firstQuery);
   const [type, setType] = useState<TypeFilter>(firstType);
   const [results, setResults] = useState<CatalogItem[]>([]);
-  const [loading, setLoading] = useState(Boolean(firstQuery));
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [retryTick, setRetryTick] = useState(0);
+  const mountedRef = useRef(false);
 
   /* Debounce typing → query */
   useEffect(() => {
     const trimmed = input.trim();
     if (trimmed === query) return;
-    const t = window.setTimeout(() => setQuery(trimmed), 180);
+    const t = window.setTimeout(() => setQuery(trimmed), 280);
     return () => window.clearTimeout(t);
   }, [input, query]);
 
@@ -52,41 +53,35 @@ export function SearchView({
     window.history.replaceState(null, "", `${window.location.pathname}${qs ? `?${qs}` : ""}`);
   }, [query, type]);
 
-  /* Fetch a single first page; do not make a request for an empty query. */
+  /* Fetch results */
   useEffect(() => {
-    if (!query) {
-      setResults([]);
-      setError(null);
-      setLoading(false);
-      return;
-    }
     const controller = new AbortController();
-    let live = true;
     setLoading(true);
     setError(null);
-    window.dispatchEvent(new Event("flxtv:loading-start"));
-    const params = new URLSearchParams({ query, type, limit: "20" });
+    const params = new URLSearchParams({ query, type, limit: "60" });
     fetch(`/api/search?${params.toString()}`, { signal: controller.signal })
       .then(async (res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return (await res.json()) as { results?: CatalogItem[] };
       })
       .then((data) => {
-        if (live) setResults(Array.isArray(data.results) ? data.results : []);
+        setResults(Array.isArray(data.results) ? data.results : []);
+        setLoading(false);
       })
       .catch((err: unknown) => {
-        if (!live || (err as { name?: string })?.name === "AbortError") return;
+        if ((err as { name?: string })?.name === "AbortError") return;
         setError("We couldn't load search results right now. Please try again.");
-      })
-      .finally(() => {
-        window.dispatchEvent(new Event("flxtv:loading-end"));
-        if (live) setLoading(false);
+        setLoading(false);
       });
-    return () => {
-      live = false;
-      controller.abort();
-    };
+    return () => controller.abort();
   }, [query, type, retryTick]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const runQuickSearch = (term: string) => {
     setInput(term);
@@ -235,7 +230,7 @@ export function SearchView({
 
       {/* Results */}
       <div className="mt-5">
-        {loading && !results.length ? (
+        {loading ? (
           <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 md:grid-cols-4 md:gap-x-4 lg:grid-cols-5 xl:grid-cols-6">
             {Array.from({ length: 12 }, (_, i) => (
               <div key={i} className="v3-shimmer aspect-[2/3] rounded-xl bg-white/[0.04]" aria-hidden="true" />
@@ -257,9 +252,8 @@ export function SearchView({
           </div>
         ) : results.length ? (
           <div
-            className={`grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 md:grid-cols-4 md:gap-x-4 lg:grid-cols-5 xl:grid-cols-6 transition-opacity ${loading ? "opacity-55" : "opacity-100"}`}
+            className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 md:grid-cols-4 md:gap-x-4 lg:grid-cols-5 xl:grid-cols-6"
             data-testid="search-grid"
-            aria-busy={loading}
           >
             {results.map((item) => (
               <div key={`${item.media_type}-${item.id}`} className="v3-card-in">

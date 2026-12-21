@@ -84,7 +84,7 @@ export function PosterCard({
 
       <div className="pointer-events-none absolute inset-0 bg-black/55 opacity-0 transition-opacity duration-300 group-hover/poster:opacity-100 group-focus-within/poster:opacity-100" />
 
-      <Link prefetch={false} title={item.title} aria-label={item.title} className="absolute inset-0 z-10" href={href} />
+      <Link title={item.title} aria-label={item.title} className="absolute inset-0 z-10" href={href} />
 
       <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-2.5 px-3 text-center opacity-0 transition duration-300 group-hover/poster:opacity-100 group-focus-within/poster:opacity-100">
         <Link
@@ -92,7 +92,6 @@ export function PosterCard({
           tabIndex={-1}
           className="pointer-events-auto flex h-14 w-14 scale-90 items-center justify-center rounded-full bg-white text-black shadow-[0_8px_30px_rgba(0,0,0,0.45)] transition duration-300 hover:scale-110 group-hover/poster:scale-100"
           href={playHref}
-          prefetch={false}
         >
           <Play className="ml-0.5 h-6 w-6 fill-black" aria-hidden="true" />
         </Link>
