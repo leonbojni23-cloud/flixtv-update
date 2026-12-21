@@ -38,7 +38,7 @@ export interface PartySuggestion {
 
 const FAQ_ENTRIES: FaqEntry[] = [
   {
-    question: "How do BoredFlix watch parties work?",
+    question: "How do FLIXTV watch parties work?",
     answer:
       "Create a room, pick what you want to watch and share the 6-character code with your friends. Everyone opens the room and the demo stream plays in sync while you chat in the sidebar.",
   },
@@ -227,7 +227,7 @@ export function PartiesView({ suggestions }: { suggestions: PartySuggestion[] })
             </span>
           </h1>
           <p className="mt-5 max-w-2xl text-sm leading-relaxed text-white/65 md:text-base">
-            Start a BoredFlix watch party, send one code to your friends and press play at the same time.
+            Start a FLIXTV watch party, send one code to your friends and press play at the same time.
             Playback stays in sync and the chat lives right next to the video.
           </p>
           <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm text-white/70">
