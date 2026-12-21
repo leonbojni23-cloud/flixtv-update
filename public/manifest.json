@@ -1,7 +1,7 @@
 {
-  "name": "Boredflix",
-  "short_name": "Boredflix",
-  "description": "Watch Free Movies & TV Shows Online",
+  "name": "FLIXTV",
+  "short_name": "FLIXTV",
+  "description": "Discover movies and TV shows with FLIXTV",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#111827",
