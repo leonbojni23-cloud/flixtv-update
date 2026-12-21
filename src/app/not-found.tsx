@@ -3,8 +3,8 @@ import type { Metadata } from "next";
 import { ArrowLeft, Clapperboard, Compass, Home, Search, Tv } from "lucide-react";
 
 export const metadata: Metadata = {
-  title: { absolute: "Page Not Found (404) | BoredFlix" },
-  description: "The page you were looking for doesn't exist. Head back to BoredFlix to keep browsing.",
+  title: { absolute: "Page Not Found (404) | FLIXTV" },
+  description: "The page you were looking for doesn't exist. Head back to FLIXTV to keep browsing.",
   robots: { index: false, follow: true },
 };
 
@@ -27,9 +27,9 @@ export default function NotFound() {
         aria-hidden="true"
       />
       <div className="relative w-full max-w-2xl text-center">
-        <Link href="/" aria-label="BoredFlix home" className="inline-flex items-center">
+        <Link href="/" aria-label="FLIXTV home" className="inline-flex items-center">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/logo.svg" alt="BoredFlix" width={220} height={51} className="h-10 w-auto" />
+          <img src="/brand/logo.svg" alt="FLIXTV" width={220} height={51} className="h-10 w-auto" />
         </Link>
 
         <p className="v3-display mt-10 bg-linear-to-b from-white via-white/80 to-white/10 bg-clip-text text-[7.5rem] font-black leading-none tracking-tighter text-transparent sm:text-[11rem]">
