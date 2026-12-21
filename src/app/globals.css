@@ -1360,3 +1360,19 @@ input[type="search"]::-webkit-search-cancel-button {
     mask-image: none;
   }
 }
+
+
+/* Footer blends into the ambient page background instead of starting with a hard edge. */
+.v3-footer {
+  background: linear-gradient(
+    180deg,
+    rgba(7, 9, 16, 0) 0,
+    rgba(7, 9, 16, .12) 64px,
+    rgba(7, 9, 16, .38) 142px,
+    rgba(7, 9, 16, .76) 252px,
+    rgba(7, 9, 16, .96) 360px,
+    #070910 460px
+  );
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
