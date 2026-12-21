@@ -69,7 +69,7 @@ export function genreNames(ids: number[] | undefined, limit = 3): string[] {
   return (ids || []).map(genreName).filter((v, i, a) => a.indexOf(v) === i).slice(0, limit);
 }
 
-export const APP_NAME = "BoredFlix";
+export const APP_NAME = "FLIXTV";
 export const SITE_URL = "https://boredflix.to";
 export const BRAND = {
   logo: "/brand/logo.svg",
