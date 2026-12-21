@@ -7,7 +7,7 @@ import type { TitleDetail } from "./types";
 export function detailMetadata(detail: TitleDetail): Metadata {
   const isTv = detail.kind === "tv";
   const year = yearFromDate(isTv ? detail.first_air_date : detail.release_date);
-  const title = `${detail.title} (${year}) ${isTv ? "TV Series" : "Movie"} | Watch Online Free | BoredFlix`;
+  const title = `${detail.title} (${year}) ${isTv ? "TV Series" : "Movie"} | Watch Online Free | FLIXTV`;
   const overview = (detail.overview || `${detail.title} (${year})`).replace(/\s+/g, " ").trim();
   const description = `Watch ${detail.title} (${year}) online free - ${overview}`.slice(0, 300);
   const path = detailHref(detail);
