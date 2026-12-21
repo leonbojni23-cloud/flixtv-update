@@ -27,12 +27,12 @@ export function buildFaqEntries(detail: TitleDetail): FaqEntry[] {
 
   entries.push({
     question: `Where can I watch ${title} online for free?`,
-    answer: `You can watch ${title} online for free on BoredFlix. We offer high-quality streaming in HD with no registration required, on desktop, mobile and TV.`,
+    answer: `You can watch ${title} online for free on FLIXTV. We offer high-quality streaming in HD with no registration required, on desktop, mobile and TV.`,
   });
 
   entries.push({
     question: `What is ${title} about?`,
-    answer: detail.overview || `${title} is available to stream free on BoredFlix.`,
+    answer: detail.overview || `${title} is available to stream free on FLIXTV.`,
   });
 
   if (isTv) {
@@ -45,14 +45,14 @@ export function buildFaqEntries(detail: TitleDetail): FaqEntry[] {
       question: `How many seasons of ${title} are there?`,
       answer: `${title} has ${seasons} season${seasons === 1 ? "" : "s"}${
         episodes ? ` with ${episodes} episodes in total` : ""
-      }. You can stream every season free on BoredFlix.`,
+      }. You can stream every season free on FLIXTV.`,
     });
 
     entries.push({
       question: `Who created ${title}?`,
       answer: creators.length
         ? `${title} was created by ${joinNames(creators)}.`
-        : `${title} is a television series streaming free on BoredFlix.`,
+        : `${title} is a television series streaming free on FLIXTV.`,
     });
   } else {
     entries.push({
@@ -71,8 +71,8 @@ export function buildFaqEntries(detail: TitleDetail): FaqEntry[] {
   entries.push({
     question: `When did ${title} come out?`,
     answer: isTv
-      ? `${title} first aired in ${year}. You can stream it free on BoredFlix.`
-      : `${title} was released in ${year}. You can stream it free on BoredFlix.`,
+      ? `${title} first aired in ${year}. You can stream it free on FLIXTV.`
+      : `${title} was released in ${year}. You can stream it free on FLIXTV.`,
   });
 
   entries.push({
@@ -84,19 +84,19 @@ export function buildFaqEntries(detail: TitleDetail): FaqEntry[] {
     question: `Who stars in ${title}?`,
     answer: cast.length
       ? `${title} stars ${joinNames(cast)}.`
-      : `You can meet the full cast of ${title} on its BoredFlix page.`,
+      : `You can meet the full cast of ${title} on its FLIXTV page.`,
   });
 
   entries.push({
     question: `Is ${title} worth watching?`,
     answer: `${title} holds an average viewer rating of ${rating(detail.vote_average)}/10${
       detail.vote_count ? ` from ${detail.vote_count} votes` : ""
-    } on TMDB. You can watch it free on BoredFlix and decide for yourself.`,
+    } on TMDB. You can watch it free on FLIXTV and decide for yourself.`,
   });
 
   entries.push({
     question: `Do I need an account to watch ${title}?`,
-    answer: `No. ${title} can be streamed on BoredFlix without an account, a subscription or a credit card. Creating a free account only adds a watchlist and continue-watching across devices.`,
+    answer: `No. ${title} can be streamed on FLIXTV without an account, a subscription or a credit card. Creating a free account only adds a watchlist and continue-watching across devices.`,
   });
 
   return entries;
