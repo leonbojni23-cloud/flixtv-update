@@ -29,9 +29,15 @@ export const STORAGE_KEYS = {
   watchlist: "watchlist",
   continueWatching: "continueWatching",
   watched: "watchedHistory",
+  user: "flixtv_user",
+  token: "flixtv_token",
+  banner: "bf_banner_dismissed",
+} as const;
+
+// Migrate existing local demo profiles from the previous storage key names.
+const LEGACY_STORAGE_KEYS = {
   user: "boredflix_user",
   token: "boredflix_token",
-  banner: "bf_banner_dismissed",
 } as const;
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -62,6 +68,18 @@ function writeJSON(key: string, value: unknown) {
     window.localStorage.setItem(key, JSON.stringify(value));
   } catch {
     /* storage full / private mode */
+  }
+}
+
+function migrateStorageKey(currentKey: string, legacyKey: string) {
+  if (typeof window === "undefined") return;
+  try {
+    const current = window.localStorage.getItem(currentKey);
+    const legacy = window.localStorage.getItem(legacyKey);
+    if (!current && legacy) window.localStorage.setItem(currentKey, legacy);
+    if (legacy) window.localStorage.removeItem(legacyKey);
+  } catch {
+    /* ignore storage migration failures */
   }
 }
 
@@ -403,6 +421,8 @@ export function AppProviders({ children }: { children: ReactNode }) {
   const [authHydrated, setAuthHydrated] = useState(false);
 
   useEffect(() => {
+    migrateStorageKey(STORAGE_KEYS.user, LEGACY_STORAGE_KEYS.user);
+    migrateStorageKey(STORAGE_KEYS.token, LEGACY_STORAGE_KEYS.token);
     setUser(readJSON<AuthUser | null>(STORAGE_KEYS.user, null));
     setAuthHydrated(true);
   }, []);
