@@ -1,8 +1,8 @@
 {
-  "name": "boredflix-clone",
+  "name": "flixtv",
   "version": "1.0.0",
   "private": true,
-  "description": "A faithful recreation of the boredflix.to streaming UI built with Next.js + Tailwind CSS, powered by a local demo catalog and legal demo streams.",
+  "description": "FLIXTV streaming application built with Next.js and Tailwind CSS.",
   "scripts": {
     "dev": "next dev -p 3000",
     "build": "next build",
