@@ -13,7 +13,7 @@ export default function GlobalError({
 }) {
   useEffect(() => {
     // Surface the error in the console for debugging.
-    console.error("BoredFlix error boundary:", error);
+    console.error("FLIXTV error boundary:", error);
   }, [error]);
 
   return (
