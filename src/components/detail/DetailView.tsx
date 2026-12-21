@@ -120,7 +120,7 @@ export function DetailView({ detail, similar }: DetailViewProps) {
     <div className="text-white" data-testid="detail-page">
       {/* ------------------------------ Hero ------------------------------ */}
       <section className="relative w-full">
-        <div className="v3-hero-mask pointer-events-none absolute inset-y-0 right-0 h-[92vh] max-h-[960px] w-full md:w-[78%]">
+        <div className="v3-detail-backdrop pointer-events-none absolute inset-y-0 right-0 h-[92vh] max-h-[960px] w-full md:w-[78%]">
           {backdrop ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -132,7 +132,7 @@ export function DetailView({ detail, similar }: DetailViewProps) {
             />
           ) : null}
         </div>
-        <div className="pointer-events-none absolute inset-0 bg-linear-to-t from-[#05060b] via-transparent to-black/20" />
+        <div className="v3-detail-shade pointer-events-none absolute inset-0" />
         <div className="v3-gutter relative z-10 flex min-h-[min(86vh,960px)] flex-col justify-end pb-10 pt-28">
           <div className="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
             <div className="max-w-[680px]">
