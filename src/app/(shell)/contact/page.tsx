@@ -5,9 +5,9 @@ import { ContactForm } from "@/components/pages/ContactForm";
 import { PageHero } from "@/components/pages/PageHero";
 
 export const metadata: Metadata = {
-  title: { absolute: "Contact Us | BoredFlix" },
+  title: { absolute: "Contact Us | FLIXTV" },
   description:
-    "Get in touch with the BoredFlix team. Report a bug, share feedback or ask a question about this educational streaming clone.",
+    "Get in touch with the FLIXTV team. Report a bug, share feedback or ask a question about this educational streaming clone.",
   alternates: { canonical: "/contact" },
 };
 
@@ -48,7 +48,7 @@ export default function ContactPage() {
         accent="what you think."
         intro={
           <p>
-            Whether something isn&apos;t working, an idea could make BoredFlix better, or you just want to say hi —
+            Whether something isn&apos;t working, an idea could make FLIXTV better, or you just want to say hi —
             drop us a note. For this clone, messages are saved locally as a demo and never leave your browser.
           </p>
         }
