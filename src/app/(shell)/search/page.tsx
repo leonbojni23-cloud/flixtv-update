@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { SearchView } from "@/components/search/SearchView";
 
 export const metadata: Metadata = {
-  title: { absolute: "Search Movies & TV Shows | BoredFlix" },
-  description: "Search the BoredFlix catalog for movies, TV shows and anime to stream free online.",
+  title: { absolute: "Search Movies & TV Shows | FLIXTV" },
+  description: "Search the FLIXTV catalog for movies, TV shows and anime to stream free online.",
   alternates: { canonical: "/search" },
   robots: { index: false, follow: true },
 };
