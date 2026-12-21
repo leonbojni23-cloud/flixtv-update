@@ -3,9 +3,9 @@ import { PartiesView, type PartySuggestion } from "@/components/parties/PartiesV
 import { getRow } from "@/lib/data";
 
 export const metadata: Metadata = {
-  title: { absolute: "Watch Parties — Watch Together Online Free | BoredFlix" },
+  title: { absolute: "Watch Parties — Watch Together Online Free | FLIXTV" },
   description:
-    "Start a BoredFlix watch party, share a room code with friends and chat while your movie or show plays in sync.",
+    "Start a FLIXTV watch party, share a room code with friends and chat while your movie or show plays in sync.",
   alternates: { canonical: "/parties" },
 };
 
