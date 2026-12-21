@@ -4,9 +4,9 @@ import { ArrowRight, FileText, Scale, ShieldAlert } from "lucide-react";
 import { PageHero } from "@/components/pages/PageHero";
 
 export const metadata: Metadata = {
-  title: { absolute: "Terms of Service | BoredFlix" },
+  title: { absolute: "Terms of Service | FLIXTV" },
   description:
-    "Terms of Service for BoredFlix. Understand the rules for using this educational streaming clone, including demo streams, local-only accounts and acceptable use.",
+    "Terms of Service for FLIXTV. Understand the rules for using this educational streaming clone, including demo streams, local-only accounts and acceptable use.",
   alternates: { canonical: "/terms" },
 };
 
@@ -16,7 +16,7 @@ const SECTIONS: { id: string; title: string; body: React.ReactNode }[] = [
     title: "1. Acceptance of these terms",
     body: (
       <p>
-        By accessing or using BoredFlix (the &ldquo;Service&rdquo;), you agree to be bound by these Terms of
+        By accessing or using FLIXTV (the &ldquo;Service&rdquo;), you agree to be bound by these Terms of
         Service. If you do not agree with any part of these terms, please do not use the Service. This project is
         an educational, non-commercial clone and is not affiliated with, endorsed by or connected to any streaming
         platform, studio or rights holder.
@@ -29,7 +29,7 @@ const SECTIONS: { id: string; title: string; body: React.ReactNode }[] = [
     body: (
       <>
         <p>
-          BoredFlix lets you browse a catalog of movies and TV shows, search and filter titles, keep a personal
+          FLIXTV lets you browse a catalog of movies and TV shows, search and filter titles, keep a personal
           library in your browser, watch demo videos in a custom player, try watch-party rooms and generate a
           sample IPTV line code.
         </p>
@@ -84,7 +84,7 @@ const SECTIONS: { id: string; title: string; body: React.ReactNode }[] = [
     title: "6. Intellectual property",
     body: (
       <p>
-        The BoredFlix name, logo and interface in this clone are original re-creations created for educational
+        The FLIXTV name, logo and interface in this clone are original re-creations created for educational
         purposes. Third-party titles, artwork, trademarks and video samples remain the property of their
         respective owners. Nothing in these terms grants you any right to use third-party content beyond what is
         permitted by its owner.
@@ -151,7 +151,7 @@ export default function TermsPage() {
         accent="in plain English."
         intro={
           <p>
-            BoredFlix is a free, educational streaming demo. These terms explain what the Service is, how demo
+            FLIXTV is a free, educational streaming demo. These terms explain what the Service is, how demo
             streams and local data work, and what we expect from each other while you use it.
           </p>
         }
