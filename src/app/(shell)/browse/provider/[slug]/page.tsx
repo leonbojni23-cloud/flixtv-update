@@ -11,8 +11,8 @@ interface PageProps {
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
   const provider = await getProvider(slug);
-  if (!provider) return { title: { absolute: "Service Not Found | BoredFlix" } };
-  const title = "Watch " + provider.name + " Movies & Shows Online | BoredFlix";
+  if (!provider) return { title: { absolute: "Service Not Found | FLIXTV" } };
+  const title = "Watch " + provider.name + " Movies & Shows Online | FLIXTV";
   return {
     title: { absolute: title },
     description: "Browse movies and TV shows streaming on " + provider.name + ". Filter by genre, year and rating.",
