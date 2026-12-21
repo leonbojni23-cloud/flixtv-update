@@ -217,7 +217,7 @@ export function Hero({ slides }: { slides: HeroSlide[] }) {
         const computed = window.getComputedStyle(root);
         const starts = selected.map((_, index) => {
           const value = computed.getPropertyValue("--flxtv-hero-color-" + (index + 1));
-          const match = value.match(/[\\d.]+/g);
+          const match = value.match(/[\d.]+/g);
           return match && match.length >= 3
             ? { r: Number(match[0]), g: Number(match[1]), b: Number(match[2]) }
             : { r: 108, g: 112, b: 130 };
