@@ -45,8 +45,8 @@ const FAQS = [
     a: "Any IPTV player that accepts a standard M3U playlist URL or Xtream Codes login. The demo code follows the usual format so you can see how activation works.",
   },
   {
-    q: "Do I need an account on BoredFlix?",
-    a: "No. BoredFlix and the demo IPTV page work without an account. Signing in is a local, optional profile stored in your browser.",
+    q: "Do I need an account on FLIXTV?",
+    a: "No. FLIXTV and the demo IPTV page work without an account. Signing in is a local, optional profile stored in your browser.",
   },
 ];
 
