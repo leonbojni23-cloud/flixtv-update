@@ -128,6 +128,7 @@ export function Hero({ slides }: { slides: HeroSlide[] }) {
   const resetRef = useRef(false);
   const finishRef = useRef(false);
   const scopedCycleRef = useRef(cycle);
+  const paletteAnimationRef = useRef<number | null>(null);
 
   const select = useCallback(
     (index: number) => {
@@ -168,7 +169,12 @@ export function Hero({ slides }: { slides: HeroSlide[] }) {
 
   const paletteSlide = count ? slides[Math.min(active, count - 1)] : null;
   useEffect(() => {
-    const rootStyle = document.documentElement.style;
+    const root = document.documentElement;
+    const rootStyle = root.style;
+    if (paletteAnimationRef.current !== null) {
+      window.cancelAnimationFrame(paletteAnimationRef.current);
+      paletteAnimationRef.current = null;
+    }
     if (!paletteSlide) {
       rootStyle.setProperty("--flxtv-hero-artwork", "none");
       return;
@@ -208,12 +214,39 @@ export function Hero({ slides }: { slides: HeroSlide[] }) {
           colors[2] || colors[1] || colors[0],
         ];
         const alpha = [0.19, 0.125, 0.09];
-        selected.forEach((color, index) => {
-          rootStyle.setProperty(
-            "--flxtv-hero-color-" + (index + 1),
-            "rgba(" + color.r + ", " + color.g + ", " + color.b + ", " + alpha[index] + ")"
-          );
+        const computed = window.getComputedStyle(root);
+        const starts = selected.map((_, index) => {
+          const value = computed.getPropertyValue("--flxtv-hero-color-" + (index + 1));
+          const match = value.match(/[\\d.]+/g);
+          return match && match.length >= 3
+            ? { r: Number(match[0]), g: Number(match[1]), b: Number(match[2]) }
+            : { r: 108, g: 112, b: 130 };
         });
+        const startedAt = performance.now();
+        const duration = 5200;
+        const animatePalette = (now: number) => {
+          const progress = Math.min(1, (now - startedAt) / duration);
+          // Smooth ease-in-out: no sudden color jump when a new Hero slide appears.
+          const eased = progress < 0.5
+            ? 4 * progress * progress * progress
+            : 1 - Math.pow(-2 * progress + 2, 3) / 2;
+          selected.forEach((color, index) => {
+            const from = starts[index];
+            const r = Math.round(from.r + (color.r - from.r) * eased);
+            const g = Math.round(from.g + (color.g - from.g) * eased);
+            const b = Math.round(from.b + (color.b - from.b) * eased);
+            rootStyle.setProperty(
+              "--flxtv-hero-color-" + (index + 1),
+              "rgba(" + r + ", " + g + ", " + b + ", " + alpha[index] + ")"
+            );
+          });
+          if (progress < 1 && !cancelled) {
+            paletteAnimationRef.current = window.requestAnimationFrame(animatePalette);
+          } else {
+            paletteAnimationRef.current = null;
+          }
+        };
+        paletteAnimationRef.current = window.requestAnimationFrame(animatePalette);
       } catch {
         // The blurred CSS artwork remains the reliable color source if CORS blocks sampling.
       }
@@ -225,6 +258,10 @@ export function Hero({ slides }: { slides: HeroSlide[] }) {
 
     return () => {
       cancelled = true;
+      if (paletteAnimationRef.current !== null) {
+        window.cancelAnimationFrame(paletteAnimationRef.current);
+        paletteAnimationRef.current = null;
+      }
       artworkPreload.onload = null;
       artworkPreload.onerror = null;
       image.onload = null;
