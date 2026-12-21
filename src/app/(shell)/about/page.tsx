@@ -17,9 +17,9 @@ import { PageHero } from "@/components/pages/PageHero";
 import { getStats } from "@/lib/data";
 
 export const metadata: Metadata = {
-  title: { absolute: "About BoredFlix — Free Movie & TV Streaming | BoredFlix" },
+  title: { absolute: "About FLIXTV — Free Movie & TV Streaming | FLIXTV" },
   description:
-    "Learn about BoredFlix: a clean, fast way to discover and stream movies, TV shows and anime. This site is an educational clone with demo streams and local-only data.",
+    "Learn about FLIXTV: a clean, fast way to discover and stream movies, TV shows and anime. This site is an educational clone with demo streams and local-only data.",
   alternates: { canonical: "/about" },
 };
 
@@ -77,13 +77,13 @@ export default function AboutPage() {
   return (
     <div className="v3-gutter pb-8 pt-28 md:pt-32" data-testid="about-page">
       <PageHero
-        eyebrow="About BoredFlix"
+        eyebrow="About FLIXTV"
         icon={<Info className="h-3.5 w-3.5" aria-hidden="true" />}
         title="Built for people who just want"
         accent="something good to watch."
         intro={
           <p>
-            BoredFlix is a streaming discovery experience: a cinematic home page, rich title pages, powerful
+            FLIXTV is a streaming discovery experience: a cinematic home page, rich title pages, powerful
             browse and search tools, and a modern player — all without forcing you to create an account.
           </p>
         }
