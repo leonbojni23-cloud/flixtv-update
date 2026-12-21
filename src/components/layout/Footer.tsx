@@ -18,7 +18,7 @@ const INFO_LINKS = [
 
 export function Footer() {
   return (
-    <footer className="relative z-10 mt-10 border-t border-white/[0.06] bg-[#070910]/80 backdrop-blur-xl">
+    <footer className="v3-footer relative z-10 mt-10 border-t border-transparent backdrop-blur-xl">
       <div className="v3-gutter grid gap-10 py-12 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
         <div>
           <Link href="/" className="inline-flex items-center gap-2" aria-label="BoredFlix home">
