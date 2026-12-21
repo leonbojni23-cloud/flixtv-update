@@ -218,21 +218,6 @@ function mapEpisode(raw: Raw, seasonNumber: number): Episode {
   };
 }
 
-export async function getTvSeasonDetail(id: number, seasonNumber: number): Promise<Season | null> {
-  if (!Number.isInteger(id) || id <= 0 || !Number.isInteger(seasonNumber) || seasonNumber < 0) return null;
-  const raw = await tmdbFetch<Raw>("tv/" + id + "/season/" + seasonNumber, {}, 3600).catch(() => null);
-  if (!raw || !Array.isArray(raw.episodes)) return null;
-  return {
-    season_number: numeric(raw.season_number) || seasonNumber,
-    name: text(raw.name) || (seasonNumber === 0 ? "Specials" : "Season " + seasonNumber),
-    episode_count: numeric(raw.episodes.length),
-    air_date: nullablePath(raw.air_date),
-    poster_path: nullablePath(raw.poster_path),
-    overview: text(raw.overview),
-    episodes: raw.episodes.map((episode: Raw) => mapEpisode(episode, seasonNumber)),
-  };
-}
-
 export async function getTitleDetail(type: MediaType, id: number): Promise<TitleDetail | null> {
   if (!Number.isInteger(id) || id <= 0) return null;
   const append = type === "movie" ? "credits,videos,images,release_dates" : "aggregate_credits,videos,images,content_ratings";
@@ -240,21 +225,25 @@ export async function getTitleDetail(type: MediaType, id: number): Promise<Title
   if (!raw || !raw.id) return null;
   const map = genreMap(type);
   const seasonSummaries: Raw[] = type === "tv" && Array.isArray(raw.seasons) ? raw.seasons : [];
+  const selectedSeasons: Raw[] = seasonSummaries.length > 16
+    ? [seasonSummaries.find((season) => numeric(season.season_number) === 1) || null, ...seasonSummaries.filter((season) => numeric(season.season_number) !== 1).slice(-15)]
+        .filter((season): season is Raw => Boolean(season))
+    : seasonSummaries;
   const seasons: Season[] = type === "tv"
-    ? seasonSummaries
-        .filter((summary) => Number.isFinite(Number(summary.season_number)))
-        .map((summary: Raw) => {
-          const number = numeric(summary.season_number);
-          return {
-            season_number: number,
-            name: text(summary.name) || (number === 0 ? "Specials" : "Season " + number),
-            episode_count: numeric(summary.episode_count),
-            air_date: nullablePath(summary.air_date),
-            poster_path: nullablePath(summary.poster_path),
-            overview: text(summary.overview),
-            episodes: [],
-          };
-        })
+    ? await Promise.all(selectedSeasons.map(async (summary: Raw) => {
+        const number = numeric(summary.season_number);
+        const seasonRaw = await tmdbFetch<Raw>("tv/" + id + "/season/" + number, {}, 3600).catch(() => summary);
+        const episodes = (Array.isArray(seasonRaw.episodes) ? seasonRaw.episodes : []).map((episode: Raw) => mapEpisode(episode, number));
+        return {
+          season_number: number,
+          name: text(seasonRaw.name) || text(summary.name) || (number === 0 ? "Specials" : "Season " + number),
+          episode_count: numeric(seasonRaw.episodes?.length) || numeric(summary.episode_count),
+          air_date: nullablePath(seasonRaw.air_date || summary.air_date),
+          poster_path: nullablePath(seasonRaw.poster_path || summary.poster_path),
+          overview: text(seasonRaw.overview || summary.overview),
+          episodes,
+        };
+      }))
     : [];
 
   const castRaw: Raw[] = raw.credits?.cast || raw.aggregate_credits?.cast || [];
@@ -430,8 +419,7 @@ export async function getProviderCatalog(slug: string): Promise<CatalogItem[]> {
 }
 
 export async function getAnimeCatalog(): Promise<CatalogItem[]> {
-  // The home page shows one 20-title row; extra pages only inflate its server response time.
-  return getBrowseItems("anime", 1);
+  return getBrowseItems("anime", 4);
 }
 
 export async function getHomeData() {

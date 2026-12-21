@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { BrowseView } from "@/components/browse/BrowseView";
-import { getDiscoverPage, getProvider } from "@/lib/tmdb";
+import { getProvider, getProviderCatalog } from "@/lib/tmdb";
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -24,31 +24,18 @@ export default async function ProviderPage({ params, searchParams }: PageProps) 
   const [{ slug }, sp] = await Promise.all([params, searchParams]);
   const provider = await getProvider(slug);
   if (!provider) notFound();
-  const mediaType = sp.type === "tv" ? "tv" : "movie";
-  const initialPage = await getDiscoverPage({
-    mediaType,
-    page: 1,
-    sort: sp.sort,
-    genre: sp.genre,
-    year: sp.year,
-    rating: sp.rating,
-    votes: sp.votes,
-    providerId: provider.provider_id,
-    region: "AL",
-  });
+  const items = await getProviderCatalog(slug);
   return (
     <BrowseView
       key={provider.slug + "|" + (sp.sort || "") + "|" + (sp.genre || "") + "|" + (sp.year || "") + "|" + (sp.type || "") + "|" + (sp.rating || "") + "|" + (sp.votes || "")}
       eyebrow="Browse by service"
       heading={provider.name}
       subtitle={"Movies and TV shows available on " + provider.name + ". Use the tabs to switch between movies and TV shows, or narrow the list with the filters below."}
-      items={initialPage.results}
-      initialTotalPages={initialPage.total_pages}
-      initialTotalResults={initialPage.total_results}
+      items={items}
       initialSort={sp.sort}
       initialGenre={sp.genre}
       initialYear={sp.year}
-      initialType={mediaType}
+      initialType={sp.type}
       initialRating={sp.rating}
       initialVotes={sp.votes}
       showTypeFilter

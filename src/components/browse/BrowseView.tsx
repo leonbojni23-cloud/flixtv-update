@@ -10,7 +10,6 @@ import type { CatalogItem, MediaType } from "@/lib/types";
 
 const SORT_OPTIONS = [
   { value: "popular", label: "Popular" },
-  { value: "rating", label: "Top Rated" },
   { value: "newest", label: "Newest" },
 ] as const;
 const RATING_OPTIONS = [
@@ -40,8 +39,6 @@ interface BrowseViewProps {
   initialType?: string;
   initialRating?: string;
   initialVotes?: string;
-  initialTotalPages?: number;
-  initialTotalResults?: number;
   showTypeFilter?: boolean;
   provider?: { provider_id?: number; name: string; slug: string; logo_path: string } | null;
 }
@@ -76,14 +73,11 @@ export function BrowseView({
   initialType,
   initialRating,
   initialVotes,
-  initialTotalPages = 1,
-  initialTotalResults,
   showTypeFilter = false,
   provider = null,
 }: BrowseViewProps) {
   const router = useRouter();
   const sentinelRef = useRef<HTMLDivElement>(null);
-  const skipInitialFetchRef = useRef(true);
   const years = useMemo(availableYears, []);
 
   const [genre, setGenre] = useState(initialGenre || "all");
@@ -93,19 +87,18 @@ export function BrowseView({
   const [votes, setVotes] = useState(initialVotes || "all");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>(() => normalizeType(initialType));
   const [results, setResults] = useState<CatalogItem[]>(initialItems);
-  const [totalResults, setTotalResults] = useState(initialTotalResults ?? initialItems.length);
+  const [totalResults, setTotalResults] = useState(initialItems.length);
   const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(initialTotalPages);
-  const [loading, setLoading] = useState(false);
+  const [totalPages, setTotalPages] = useState(1);
+  const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
   const [surpriseItem, setSurpriseItem] = useState<CatalogItem | null>(null);
   const [surprising, setSurprising] = useState(false);
 
-  const headingType = heading.toLowerCase();
-  const mediaType = showTypeFilter ? typeFilter : headingType.includes("anime") ? "anime" : headingType.includes("tv") ? "tv" : "movie";
+  const mediaType = showTypeFilter ? typeFilter : heading.toLowerCase().includes("tv") ? "tv" : "movie";
   const genreChoices = useMemo(() => {
-    const source = mediaType === "movie" ? MOVIE_GENRES : TV_GENRES;
+    const source = mediaType === "tv" ? TV_GENRES : MOVIE_GENRES;
     return source;
   }, [mediaType]);
   const buildQuery = useCallback((pageNumber: number) => {
@@ -119,14 +112,9 @@ export function BrowseView({
   }, [mediaType, sort, genre, year, rating, votes, provider?.provider_id]);
 
   useEffect(() => {
-    if (skipInitialFetchRef.current) {
-      skipInitialFetchRef.current = false;
-      return;
-    }
     const controller = new AbortController();
     let live = true;
     setLoading(true);
-    window.dispatchEvent(new Event("flxtv:loading-start"));
     setLoadingMore(false);
     setError("");
     setSurpriseItem(null);
@@ -151,10 +139,7 @@ export function BrowseView({
         if (!live || (cause instanceof DOMException && cause.name === "AbortError")) return;
         setError(cause instanceof Error ? cause.message : "The catalogue could not be loaded.");
       })
-      .finally(() => {
-        window.dispatchEvent(new Event("flxtv:loading-end"));
-        if (live) setLoading(false);
-      });
+      .finally(() => { if (live) setLoading(false); });
     return () => { live = false; controller.abort(); };
   }, [buildQuery]);
 
@@ -162,7 +147,6 @@ export function BrowseView({
     if (loading || loadingMore || page >= totalPages) return;
     setLoadingMore(true);
     setError("");
-    window.dispatchEvent(new Event("flxtv:loading-start"));
     try {
       const response = await fetch("/api/discover?" + buildQuery(page + 1));
       if (!response.ok) throw new Error("More titles could not be loaded. Scroll to retry.");
@@ -176,7 +160,6 @@ export function BrowseView({
       setError(cause instanceof Error ? cause.message : "More titles could not be loaded.");
     } finally {
       setLoadingMore(false);
-      window.dispatchEvent(new Event("flxtv:loading-end"));
     }
   }, [loading, loadingMore, page, totalPages, buildQuery, totalResults]);
 
@@ -216,7 +199,6 @@ export function BrowseView({
     setSurprising(true);
     setSurpriseItem(null);
     setError("");
-    window.dispatchEvent(new Event("flxtv:loading-start"));
     const fetchPool = async (minimumRating: number, minimumVotes: number, pageCount: number) => {
       const pages = Array.from({ length: pageCount }, (_, index) => index + 1);
       const responses = await Promise.all(pages.map(async (pageNumber) => {
@@ -245,7 +227,6 @@ export function BrowseView({
       setError(cause instanceof Error ? cause.message : "Could not choose a title.");
     } finally {
       setSurprising(false);
-      window.dispatchEvent(new Event("flxtv:loading-end"));
     }
   };
   const providerLogo = provider?.logo_path ? tmdbImage(provider.logo_path, "w154") : null;
@@ -378,10 +359,7 @@ export function BrowseView({
                 {[surpriseItem.media_type === "tv" ? "TV Series" : "Movie", (surpriseItem.release_date || surpriseItem.first_air_date || "").slice(0, 4), surpriseItem.vote_average ? "★ " + surpriseItem.vote_average.toFixed(1) : ""].filter(Boolean).join(" · ")}
               </span>
               {surpriseItem.overview ? <p>{surpriseItem.overview}</p> : null}
-              <button type="button" className="bf-surprise-pick-open" onClick={() => {
-                window.dispatchEvent(new Event("flxtv:navigation-start"));
-                router.push(detailHref(surpriseItem));
-              }}>Open title</button>
+              <button type="button" className="bf-surprise-pick-open" onClick={() => router.push(detailHref(surpriseItem))}>Open title</button>
             </div>
           </article>
         ) : null}
