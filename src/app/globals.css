@@ -1317,3 +1317,46 @@ input[type="search"]::-webkit-search-cancel-button {
     transition: none;
   }
 }
+
+
+/* FLIXTV hero backdrop fades into the live ambient page background. */
+/* Fade the complete backdrop stack, including its dark shade, so the page's
+   ambient artwork and palette show through instead of ending on solid black. */
+.v3-hero-bg {
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    #000 0%,
+    #000 52%,
+    rgba(0, 0, 0, .96) 64%,
+    rgba(0, 0, 0, .82) 75%,
+    rgba(0, 0, 0, .54) 86%,
+    rgba(0, 0, 0, .22) 95%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    180deg,
+    #000 0%,
+    #000 52%,
+    rgba(0, 0, 0, .96) 64%,
+    rgba(0, 0, 0, .82) 75%,
+    rgba(0, 0, 0, .54) 86%,
+    rgba(0, 0, 0, .22) 95%,
+    transparent 100%
+  );
+}
+
+/* Keep the desktop side vignette on the actual artwork only. */
+.v3-hero-mask {
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, .55) 22%, #000 48%);
+  mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, .55) 22%, #000 48%);
+  -webkit-mask-composite: source-over;
+  mask-composite: add;
+}
+
+/* On phones, the parent fade handles the bottom edge for both image and shade. */
+@media (max-width: 767px) {
+  .v3-hero-mask {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+}
