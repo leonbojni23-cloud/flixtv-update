@@ -1376,3 +1376,43 @@ input[type="search"]::-webkit-search-cancel-button {
   -webkit-backdrop-filter: blur(16px);
   backdrop-filter: blur(16px);
 }
+
+
+/* Detail-page artwork and shade dissolve together into the ambient page background. */
+.v3-detail-backdrop,
+.v3-detail-shade {
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    #000 0%,
+    #000 48%,
+    rgba(0, 0, 0, .94) 62%,
+    rgba(0, 0, 0, .76) 74%,
+    rgba(0, 0, 0, .42) 86%,
+    rgba(0, 0, 0, .14) 96%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    180deg,
+    #000 0%,
+    #000 48%,
+    rgba(0, 0, 0, .94) 62%,
+    rgba(0, 0, 0, .76) 74%,
+    rgba(0, 0, 0, .42) 86%,
+    rgba(0, 0, 0, .14) 96%,
+    transparent 100%
+  );
+}
+.v3-detail-shade {
+  background:
+    linear-gradient(180deg, rgba(5, 6, 11, .08) 0%, rgba(5, 6, 11, .08) 38%, rgba(5, 6, 11, .52) 76%, rgba(5, 6, 11, .78) 100%),
+    linear-gradient(90deg, rgba(5, 6, 11, .08), transparent 72%);
+}
+@media (max-width: 767px) {
+  .v3-detail-backdrop {
+    width: 100%;
+  }
+  .v3-detail-shade {
+    background:
+      linear-gradient(180deg, rgba(5, 6, 11, .08) 0%, rgba(5, 6, 11, .12) 36%, rgba(5, 6, 11, .56) 78%, rgba(5, 6, 11, .78) 100%);
+  }
+}
