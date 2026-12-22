@@ -230,13 +230,14 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
       } else if (event.payload.kind === "sync") {
         if (!isHostRef.current) applyRemoteSync(event.payload);
       } else if (event.payload.kind === "presence") {
-        setParticipantsCount(Math.max(0, event.payload.count));
-        const actionText = event.payload.action === "join" ? "u bashkua në room." : "u largua nga room-i.";
+        const presence = event.payload;
+        setParticipantsCount(Math.max(0, presence.count));
+        const actionText = presence.action === "join" ? "u bashkua në room." : "u largua nga room-i.";
         setMessages((current) => uniqueMessages(current, {
           id: event.id,
           name: "FLIXTV",
-          text: event.payload.name + " " + actionText,
-          time: event.payload.time,
+          text: presence.name + " " + actionText,
+          time: presence.time,
           system: true,
         }));
       }
