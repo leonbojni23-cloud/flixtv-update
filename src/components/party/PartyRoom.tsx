@@ -53,6 +53,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
   const hostTokenRef = useRef("");
   const readyRef = useRef(false);
   const playerReadyRef = useRef(false);
+  const bufferingRef = useRef(false);
   const pendingCommandsRef = useRef<Array<{ command: string; value?: number }>>([]);
   const playbackUnlockedRef = useRef(false);
   const timeRef = useRef(0);
@@ -187,7 +188,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
     const controllerId = state.controllerId || "";
     activeControllerRef.current = controllerId;
     if (controllerId && controllerId === presenceIdRef.current) return;
-    if (!readyRef.current) {
+    if (!readyRef.current || bufferingRef.current) {
       pendingSyncRef.current = state;
       return;
     }
@@ -450,7 +451,13 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
       }
 
       const numericInfo = Number(payload.info);
-      if (payload.event === "fullscreen") {
+      if (payload.event === "buffering") {
+        const wasBuffering = bufferingRef.current;
+        bufferingRef.current = Boolean(payload.info);
+        if (wasBuffering && !bufferingRef.current && pendingSyncRef.current) {
+          applyRemoteSync(pendingSyncRef.current);
+        }
+      } else if (payload.event === "fullscreen") {
         setPlayerFullscreen(true);
       } else if (payload.event === "exitfullscreen") {
         setPlayerFullscreen(false);
