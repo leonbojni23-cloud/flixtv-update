@@ -80,7 +80,7 @@ function streamEntryToEvent(row: unknown): PartyStreamEvent | null {
 }
 
 function safeParticipantName(value: string): string {
-  return value.replace(/[\\u0000-\\u001f\\u007f]/g, "").trim().replace(/\\s+/g, " ").slice(0, 24) || "Guest";
+  return value.replace(/[\x00-\x1f\x7f]/g, "").trim().replace(/\s+/g, " ").slice(0, 24) || "Guest";
 }
 
 export function normalizeRoomCode(value: string): string {
