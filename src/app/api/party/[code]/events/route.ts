@@ -135,19 +135,25 @@ export async function POST(request: Request, context: RouteContext) {
       }
       const paused = Boolean(body.paused);
       const serverNow = Date.now();
+      const rawClientTs = Number(body.clientTs);
+      // clientTs is stamped when the user action is sent, before network transit.
+      // Keep it as the logical ordering key so an older request arriving late
+      // cannot overwrite a newer Pause/Play action.
+      const clientTs = Number.isFinite(rawClientTs) && rawClientTs > 0
+        ? Math.min(rawClientTs, serverNow + 1000)
+        : serverNow;
       const startAt = !paused && body.scheduleStart === true ? serverNow + 1500 : undefined;
       const state: PartyPlaybackState = {
         paused,
         // Project the initiating player's current position to the common start instant.
         time: Math.min(Math.min(time, 24 * 60 * 60) + (startAt ? (startAt - serverNow) / 1000 : 0), 24 * 60 * 60),
         ts: startAt ?? serverNow,
-        updatedAt: serverNow,
+        updatedAt: clientTs,
         by: hostAuthorized ? room.host : (typeof body.name === "string" ? body.name.slice(0, 24) : "Guest"),
         controllerId: controllerId || "host",
         ...(startAt ? { startAt } : {}),
       };
-      const clientTs = Number(body.clientTs);
-      const eventId = await writePartyPlayback(code, state, Number.isFinite(clientTs) ? clientTs : Date.now());
+      const eventId = await writePartyPlayback(code, state, clientTs);
       if (!eventId) {
         return NextResponse.json({ error: "A newer playback command already changed the room. The latest state will be synchronized." }, { status: 409 });
       }

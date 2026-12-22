@@ -51,6 +51,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
   const scheduledStartRef = useRef<{ startAt: number; timer: number } | null>(null);
   const programmaticPlayUntilRef = useRef(0);
   const playbackSendInFlightRef = useRef(false);
+  const lastPlaybackClientTsRef = useRef(0);
   const queuedPlaybackRef = useRef<{ paused: boolean; time: number; controllerId: string; sentAt: number; scheduleStart: boolean } | null>(null);
   const activeRef = useRef(true);
   const isHostRef = useRef(false);
@@ -63,7 +64,6 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
   const lastAppliedPlaybackModeRef = useRef<"paused" | "playing" | null>(null);
   const timeRef = useRef(0);
   const durationRef = useRef(0);
-  const lastSyncSentRef = useRef(0);
   const pendingSyncRef = useRef<PartyPlaybackState | null>(null);
   const lastDriftFixRef = useRef(0);
 
@@ -180,11 +180,16 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
     if (!controllerId) return;
 
     activeControllerRef.current = controllerId;
+    const sentAt = Math.max(
+      Date.now() + serverClockOffsetRef.current,
+      lastPlaybackClientTsRef.current + 1
+    );
+    lastPlaybackClientTsRef.current = sentAt;
     queuedPlaybackRef.current = {
       paused,
       time: Math.max(0, Number.isFinite(time) ? time : 0),
       controllerId,
-      sentAt: Date.now() + serverClockOffsetRef.current,
+      sentAt,
       scheduleStart,
     };
     if (playbackSendInFlightRef.current) return;
@@ -213,7 +218,18 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
         });
         const data = await response.json() as { error?: string; state?: PartyPlaybackState };
         if (!response.ok || !data.state) {
-          if (response.status === 409) continue;
+          if (response.status === 409) {
+            // A newer room command won the race. Read it back and converge to
+            // that state instead of silently dropping the conflict.
+            const latestResponse = await fetch("/api/party/" + code, { cache: "no-store" });
+            const latestData = await latestResponse.json() as { playback?: PartyPlaybackState | null };
+            if (latestData.playback) {
+              currentPlaybackRef.current = latestData.playback;
+              activeControllerRef.current = latestData.playback.controllerId || "";
+              pendingSyncRef.current = latestData.playback;
+            }
+            continue;
+          }
           if (!isHostRef.current && response.status === 403 && (data.error || "").includes("bllokuar")) {
             setGuestControl(false);
             activeControllerRef.current = currentPlaybackRef.current?.controllerId || "";
@@ -222,8 +238,19 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
         }
         currentPlaybackRef.current = data.state;
         activeControllerRef.current = data.state.controllerId || next.controllerId;
-        if (data.state.startAt) schedulePlaybackStart(data.state);
-        lastSyncSentRef.current = performance.now();
+        if (data.state.paused) {
+          playingRef.current = false;
+          lastAppliedPlaybackModeRef.current = "paused";
+          setPlaying(false);
+        } else if (data.state.startAt) {
+          playingRef.current = false;
+          lastAppliedPlaybackModeRef.current = "paused";
+          schedulePlaybackStart(data.state);
+        } else {
+          playingRef.current = true;
+          lastAppliedPlaybackModeRef.current = "playing";
+          setPlaying(true);
+        }
       }
       setConnectionError("");
     } catch (error) {
@@ -567,8 +594,11 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
         playbackUnlockedRef.current = true;
         setStarted(true);
 
-        // Ignore the echo of a Play command issued by this page.
-        if (Date.now() < programmaticPlayUntilRef.current) {
+        const latest = currentPlaybackRef.current;
+        // BingeAPI emits the same Play event for direct user input and for a
+        // postMessage command. The shared room state tells us whether this is
+        // an echo of an already accepted room Play or a new local request.
+        if (latest && !latest.paused) {
           playingRef.current = true;
           lastAppliedPlaybackModeRef.current = "playing";
           setPlaying(true);
@@ -576,33 +606,36 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
         }
 
         if (canControlRef.current) {
-          // A real local Play gesture becomes the room's start trigger.
-          // Pause this iframe again, then let every device start at one server time.
-          const latest = currentPlaybackRef.current;
           const estimatedServerNow = Date.now() + serverClockOffsetRef.current;
-          const timelineBase = typeof latest?.startAt === "number" ? latest.startAt : (latest?.ts ?? estimatedServerNow);
-          const playbackTime = latest?.controllerId === "system:join"
-            ? latest.time
-            : latest
-              ? Math.max(0, latest.time + (latest.paused ? 0 : Math.max(0, (estimatedServerNow - timelineBase) / 1000)))
-              : timeRef.current;
+          const timelineBase = latest
+            ? (typeof latest.startAt === "number" ? latest.startAt : latest.ts)
+            : estimatedServerNow;
+          const playbackTime = latest
+            ? (latest.paused
+              ? latest.time
+              : Math.max(0, latest.time + Math.max(0, (estimatedServerNow - timelineBase) / 1000)))
+            : timeRef.current;
+          // Convert the local click into one coordinated room start.
           sendPlayerCommand("pause");
           playingRef.current = false;
           setPlaying(false);
           suppressPlayerEventsUntilRef.current = Date.now() + 1800;
           void sendPlayback(false, playbackTime, true);
-        } else if (currentPlaybackRef.current) {
-          applyRemoteSync(currentPlaybackRef.current);
+        } else if (latest) {
+          applyRemoteSync(latest);
         }
       } else if (payload.event === "pause") {
+        const latest = currentPlaybackRef.current;
         playingRef.current = false;
         lastAppliedPlaybackModeRef.current = "paused";
         setPlaying(false);
-        if (Date.now() < suppressPlayerEventsUntilRef.current) return;
+        // A remote Pause (or the temporary Pause used to schedule a shared
+        // start) must never be rebroadcast as a fresh user action.
+        if (latest?.paused || Date.now() < suppressPlayerEventsUntilRef.current) return;
         if (canControlRef.current) {
           void sendPlayback(true, timeRef.current);
-        } else if (currentPlaybackRef.current) {
-          applyRemoteSync(currentPlaybackRef.current);
+        } else if (latest) {
+          applyRemoteSync(latest);
         }
       } else if (payload.event === "time") {
         if (Number.isFinite(numericInfo) && numericInfo >= 0) {
@@ -610,9 +643,10 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
           readyRef.current = true;
           const myControllerId = presenceIdRef.current;
           const ownsPlayback = Boolean(myControllerId && activeControllerRef.current === myControllerId);
-          if (ownsPlayback && canControlRef.current && playingRef.current && performance.now() - lastSyncSentRef.current >= 900) {
-            void sendPlayback(false, numericInfo);
-          } else if (!ownsPlayback && currentPlaybackRef.current && performance.now() - lastDriftFixRef.current >= 900) {
+          // Playback time is projected from the server's ts/startAt anchor.
+          // Do not POST a progress heartbeat every second: it can race with and
+          // overwrite a real Pause/Play command from another device.
+          if (!ownsPlayback && currentPlaybackRef.current && performance.now() - lastDriftFixRef.current >= 900) {
             applyRemoteSync(currentPlaybackRef.current);
           }
         }
