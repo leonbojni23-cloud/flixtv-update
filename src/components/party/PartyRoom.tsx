@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import {
-  ArrowLeft, Check, Clock, Copy, Crown, Link2, Loader2, Maximize, MessageCircle,
-  Pause, Play, Radio, RotateCcw, Send, TriangleAlert, Users, Volume2, VolumeX,
+  ArrowLeft, Check, Crown, Link2, Loader2, MessageCircle, Radio, RotateCcw,
+  Send, TriangleAlert, Users,
 } from "lucide-react";
 import { useSettings, useUi } from "@/components/AppProviders";
-import { cn, detailHref, formatClock, tmdbImage } from "@/lib/format";
+import { cn } from "@/lib/format";
 import { PARTY_HOST_TOKEN_KEY_PREFIX, PARTY_NAME_KEY, formatPartyCode, normalizePartyCode, type PartyChatMessage, type PartyRecord } from "@/lib/parties";
 import { buildBingeApiUrl } from "@/lib/streams";
 import type { PartyPlaybackState, PartyStreamEvent } from "@/lib/parties";
@@ -37,7 +37,6 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
   const { toast } = useUi();
   const { settings } = useSettings();
 
-  const rootRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const cursorRef = useRef("0-0");
   const activeRef = useRef(true);
@@ -60,32 +59,23 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
   const [connected, setConnected] = useState(false);
 
   const [isHost, setIsHost] = useState(false);
-  const [name, setName] = useState("Guest");
+  const [name, setName] = useState("");
+  const [nameConfirmed, setNameConfirmed] = useState(false);
+  const [nameError, setNameError] = useState("");
   const [messages, setMessages] = useState<PartyChatMessage[]>([]);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const chatListRef = useRef<HTMLDivElement>(null);
 
-  const [ready, setReady] = useState(false);
   const [started, setStarted] = useState(false);
   const [playing, setPlaying] = useState(false);
-  const [buffering, setBuffering] = useState(true);
-  const [muted, setMuted] = useState(true);
-  const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(0);
   const [streamError, setStreamError] = useState("");
   const [retryKey, setRetryKey] = useState(0);
-  const [fullscreen, setFullscreen] = useState(false);
   const [copied, setCopied] = useState(false);
 
   isHostRef.current = isHost;
 
   const displayCode = formatPartyCode(code);
-  const posterUrl = tmdbImage(party?.poster_path, "w342");
-  const titleHref = useMemo(() => {
-    if (!party?.id) return null;
-    return detailHref({ id: party.id, media_type: "movie", title: party.title });
-  }, [party]);
 
   const playerUrl = useMemo(() => {
     if (!party?.id) return "";
@@ -154,7 +144,6 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
     if (drift > 1.25) {
       sendPlayerCommand("seek", target);
       timeRef.current = target;
-      setCurrentTime(target);
     }
     if (state.paused) {
       sendPlayerCommand("pause");
@@ -196,10 +185,10 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
         if (!response.ok || !data.room) throw new Error(data.error || "Ky room nuk ekziston ose ka skaduar.");
 
         let token = "";
-        let storedName = "Guest";
+        let storedName = "";
         try {
           token = window.localStorage.getItem(PARTY_HOST_TOKEN_KEY_PREFIX + code) || "";
-          storedName = window.localStorage.getItem(PARTY_NAME_KEY) || "Guest";
+          storedName = window.localStorage.getItem(PARTY_NAME_KEY) || "";
         } catch {
           /* local storage may be disabled */
         }
@@ -208,7 +197,8 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
         hostTokenRef.current = token;
         isHostRef.current = Boolean(token);
         setIsHost(Boolean(token));
-        setName(storedName.trim().slice(0, 24) || "Guest");
+        setName(storedName.trim().slice(0, 24));
+        setNameConfirmed(Boolean(storedName.trim()));
         setParty(data.room);
         setMessages(Array.isArray(data.messages) ? data.messages : []);
         cursorRef.current = data.latestEventId || "0-0";
@@ -294,22 +284,17 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
       const numericInfo = Number(payload.info);
       if (payload.event === "play") {
         readyRef.current = true;
-        setReady(true);
+        playbackUnlockedRef.current = true;
         setStarted(true);
         setPlaying(true);
-        setBuffering(false);
         if (isHostRef.current) void sendPlayback(false, timeRef.current);
       } else if (payload.event === "pause") {
         setPlaying(false);
-        setBuffering(false);
         if (isHostRef.current) void sendPlayback(true, timeRef.current);
       } else if (payload.event === "time") {
         if (Number.isFinite(numericInfo) && numericInfo >= 0) {
           timeRef.current = numericInfo;
-          setCurrentTime(numericInfo);
           readyRef.current = true;
-          setReady(true);
-          setBuffering(false);
           if (!isHostRef.current && pendingSyncRef.current && Date.now() - lastDriftFixRef.current > 2500) {
             applyRemoteSync(pendingSyncRef.current);
           } else if (isHostRef.current && playing && Date.now() - lastSyncSentRef.current >= 2800) {
@@ -319,30 +304,19 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
       } else if (payload.event === "duration") {
         if (Number.isFinite(numericInfo) && numericInfo > 0) {
           durationRef.current = numericInfo;
-          setDuration(numericInfo);
           readyRef.current = true;
-          setReady(true);
-          setBuffering(false);
           if (pendingSyncRef.current && !isHostRef.current) applyRemoteSync(pendingSyncRef.current);
         }
       } else if (payload.event === "seek") {
         if (Number.isFinite(numericInfo) && numericInfo >= 0) {
           timeRef.current = numericInfo;
-          setCurrentTime(numericInfo);
           if (isHostRef.current) void sendPlayback(playing ? false : true, numericInfo);
         }
       } else if (payload.event === "ended") {
         setPlaying(false);
         if (isHostRef.current) void sendPlayback(true, durationRef.current);
-      } else if (payload.event === "buffering") {
-        setBuffering(Boolean(payload.info));
       } else if (payload.event === "error") {
-        setBuffering(false);
         setStreamError(String(payload.info || "BingeAPI nuk gjeti një stream të disponueshëm për këtë film."));
-      } else if (payload.event === "mute") {
-        setMuted(true);
-      } else if (payload.event === "unmute") {
-        setMuted(false);
       }
     };
 
@@ -357,12 +331,6 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
     }, 3000);
     return () => window.clearInterval(timer);
   }, [isHost, started, playing, sendPlayback]);
-
-  useEffect(() => {
-    const onFullscreenChange = () => setFullscreen(Boolean(document.fullscreenElement));
-    document.addEventListener("fullscreenchange", onFullscreenChange);
-    return () => document.removeEventListener("fullscreenchange", onFullscreenChange);
-  }, []);
 
   useEffect(() => {
     const oldOverflow = document.body.style.overflow;
@@ -416,68 +384,31 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
     window.setTimeout(() => setCopied(false), 2200);
   };
 
-  const startPlayback = () => {
-    playbackUnlockedRef.current = true;
-    const pending = pendingSyncRef.current;
-    if (!isHost && pending) {
-      const target = pending.paused ? pending.time : pending.time + Math.max(0, (Date.now() - pending.ts) / 1000);
-      if (Math.abs(timeRef.current - target) > 1.25) sendPlayerCommand("seek", target);
-      pendingSyncRef.current = null;
-      setStarted(true);
-      if (pending.paused) {
-        sendPlayerCommand("pause");
-        setPlaying(false);
-        return;
-      }
+  const confirmName = (event: FormEvent) => {
+    event.preventDefault();
+    const selectedName = name.trim().slice(0, 24);
+    if (!selectedName) {
+      setNameError("Shkruaj emrin që do të shfaqet në chat.");
+      return;
     }
-    sendPlayerCommand("play");
-    setStarted(true);
-    if (isHost) void sendPlayback(false, timeRef.current);
-  };
-
-  const togglePlay = () => {
-    if (!isHost) return;
-    if (playing) {
-      sendPlayerCommand("pause");
-      void sendPlayback(true, timeRef.current);
-    } else {
-      sendPlayerCommand("play");
-      void sendPlayback(false, timeRef.current);
+    try {
+      window.localStorage.setItem(PARTY_NAME_KEY, selectedName);
+    } catch {
+      setNameError("Shfletuesi nuk lejoi ruajtjen e emrit. Aktivizo local storage dhe provo përsëri.");
+      return;
     }
-  };
-
-  const toggleMute = () => {
-    sendPlayerCommand(muted ? "unmute" : "mute");
-    setMuted(!muted);
-  };
-
-  const handleSeek = (value: number) => {
-    if (!isHost) return;
-    const safe = Math.max(0, Math.min(duration || value, value));
-    sendPlayerCommand("seek", safe);
-    timeRef.current = safe;
-    setCurrentTime(safe);
-    void sendPlayback(playing ? false : true, safe);
-  };
-
-  const toggleFullscreen = () => {
-    sendPlayerCommand(fullscreen ? "exitfullscreen" : "fullscreen");
-    if (!document.fullscreenElement && rootRef.current?.requestFullscreen) {
-      void rootRef.current.requestFullscreen().catch(() => undefined);
-    } else if (document.fullscreenElement) {
-      void document.exitFullscreen();
-    }
+    setName(selectedName);
+    setNameError("");
+    setNameConfirmed(true);
   };
 
   const retryPlayer = () => {
     readyRef.current = false;
-    setReady(false);
+    playerReadyRef.current = false;
+    pendingCommandsRef.current = [];
     setStreamError("");
-    setBuffering(true);
     setRetryKey((value) => value + 1);
   };
-
-  const progressPct = duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
 
   if (!valid || roomError) {
     return (
@@ -496,12 +427,45 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
     );
   }
 
-  const poster = party ? tmdbImage(party.poster_path, "w342") : null;
+  if (hydrated && party && !nameConfirmed) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-[#05060b] px-4 py-8 text-white" data-testid="party-name-gate">
+        <section className="v3-glass w-full max-w-md rounded-3xl p-6 sm:p-8">
+          <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-fuchsia-400/15 text-fuchsia-300">
+            <Users className="h-6 w-6" aria-hidden="true" />
+          </div>
+          <h1 className="v3-display text-2xl font-extrabold tracking-tight">Zgjidh emrin tënd</h1>
+          <p className="mt-2 text-sm leading-relaxed text-white/55">Ky emër do të shfaqet në chat për gjithë kohën që je në këtë room. Nuk mund ta ndryshosh pasi të hysh.</p>
+          <form onSubmit={confirmName} className="mt-5 grid gap-3">
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-medium text-white/55">Emri yt</span>
+              <input
+                type="text"
+                value={name}
+                onChange={(event) => { setName(event.target.value.slice(0, 24)); setNameError(""); }}
+                placeholder="Shkruaj emrin…"
+                maxLength={24}
+                autoComplete="nickname"
+                autoFocus
+                required
+                data-testid="party-name-input"
+                className="h-12 w-full rounded-xl border border-white/10 bg-white/[0.05] px-4 text-sm text-white placeholder-white/30 outline-none transition focus:border-fuchsia-300/50 focus:bg-white/[0.08]"
+              />
+            </label>
+            {nameError ? <p role="alert" className="text-xs text-red-300">{nameError}</p> : null}
+            <button type="submit" disabled={!name.trim()} className="mt-1 inline-flex h-12 w-full items-center justify-center rounded-full bg-amber-400 px-6 text-sm font-semibold text-black transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-45">
+              Hyr në room
+            </button>
+          </form>
+        </section>
+      </div>
+    );
+  }
 
   return (
-    <div ref={rootRef} className="flex h-dvh w-full flex-col overflow-hidden bg-[#05060b] text-white lg:flex-row" data-testid="party-room">
+    <div className="flex h-dvh w-full flex-col overflow-hidden bg-[#05060b] text-white lg:flex-row" data-testid="party-room">
       <div className="relative flex min-h-0 flex-1 flex-col">
-        <header className="flex shrink-0 items-center justify-between gap-3 px-3 py-3 md:px-5">
+        <header className="flex shrink-0 items-center justify-between gap-3 px-3 py-2 md:px-5">
           <div className="flex min-w-0 items-center gap-2.5">
             <Link href="/parties" aria-label="Leave party" title="Leave party" data-testid="party-leave" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/12 bg-white/[0.05] text-white transition hover:bg-white/12">
               <ArrowLeft className="h-5 w-5" aria-hidden="true" />
@@ -533,7 +497,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
           </div>
         </header>
 
-        <div className="relative mx-3 mb-3 min-h-[180px] flex-1 overflow-hidden rounded-2xl border border-white/[0.07] bg-black shadow-[0_20px_70px_rgba(0,0,0,0.55)] md:mx-5" data-testid="party-stage">
+        <div className="relative mx-3 mb-2 min-h-[260px] flex-1 overflow-hidden rounded-2xl border border-white/[0.07] bg-black shadow-[0_20px_70px_rgba(0,0,0,0.55)] md:mx-5" data-testid="party-stage">
           {party ? (
             <iframe
               ref={iframeRef}
@@ -546,40 +510,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
               allowFullScreen
               referrerPolicy="no-referrer"
               loading="eager"
-              onLoad={() => {
-                // The iframe document is visible now; commands are queued until BingeAPI emits its first event.
-                setReady(true);
-                setBuffering(false);
-              }}
             />
-          ) : null}
-
-          {!ready && !streamError ? (
-            <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-black/35">
-              <div className="flex flex-col items-center gap-3 text-center">
-                <Loader2 className="h-9 w-9 animate-spin text-white/80" aria-hidden="true" />
-                <p className="text-sm text-white/65">{hydrated ? "Po lidhemi me BingeAPI…" : "Po hapim room-in…"}</p>
-              </div>
-            </div>
-          ) : null}
-
-          {!started && ready && !streamError ? (
-            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 bg-black/55 p-5 text-center backdrop-blur-[1px]">
-              <button type="button" onClick={startPlayback} aria-label="Start watching together" data-testid="party-play" className="flex h-20 w-20 items-center justify-center rounded-full bg-white text-black shadow-[0_16px_50px_rgba(0,0,0,0.5)] transition hover:scale-105 hover:bg-white/90">
-                <Play className="ml-1 h-9 w-9 fill-black" aria-hidden="true" />
-              </button>
-              <div>
-                <p className="text-lg font-semibold">{isHost ? "Start watching together" : "Connect to the host’s playback"}</p>
-                <p className="mt-1 text-xs text-white/55">{isHost ? "You control play, pause and seek. Everyone else follows." : "Tap once to allow synced playback on this device."}</p>
-                <p className="mt-1 text-[11px] text-white/35">Video runs through the official BingeAPI player.</p>
-              </div>
-            </div>
-          ) : null}
-
-          {buffering && ready && !streamError ? (
-            <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center" aria-hidden="true">
-              <Loader2 className="h-10 w-10 animate-spin text-white/85" />
-            </div>
           ) : null}
 
           {streamError ? (
@@ -599,27 +530,6 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
             </span>
           </div>
 
-          {started && !streamError ? (
-            <div className="absolute inset-x-0 bottom-0 z-20 bg-linear-to-t from-black/95 via-black/65 to-transparent px-4 pb-3 pt-14">
-              <input type="range" aria-label="Seek video" data-testid="party-seek" min={0} max={duration > 0 ? duration : 0} step={1} value={Math.min(currentTime, duration || 0)} onChange={(event) => handleSeek(Number(event.target.value))} disabled={!isHost || !duration} className="v3-range mb-2.5 block w-full disabled:opacity-45" style={{ "--v3-progress": progressPct + "%" } as CSSProperties} />
-              <div className="flex items-center gap-2.5">
-                <button type="button" onClick={togglePlay} data-testid="party-play-toggle" aria-label={playing ? "Pause" : "Play"} disabled={!isHost} className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-black transition hover:bg-white/90 disabled:opacity-45">
-                  {playing ? <Pause className="h-5 w-5 fill-black" aria-hidden="true" /> : <Play className="ml-0.5 h-5 w-5 fill-black" aria-hidden="true" />}
-                </button>
-                <button type="button" onClick={toggleMute} data-testid="party-mute" aria-label={muted ? "Unmute video" : "Mute video"} aria-pressed={muted} className={cn("flex h-9 w-9 items-center justify-center rounded-full border transition", muted ? "border-amber-300/40 bg-amber-400/20 text-amber-200" : "border-white/12 bg-white/[0.06] text-white")}>
-                  {muted ? <VolumeX className="h-4 w-4" aria-hidden="true" /> : <Volume2 className="h-4 w-4" aria-hidden="true" />}
-                </button>
-                <span className="ml-1 inline-flex items-center gap-1.5 text-xs font-medium tabular-nums text-white/80">
-                  <Clock className="h-3.5 w-3.5 text-white/45" aria-hidden="true" />
-                  {formatClock(currentTime)} <span className="text-white/35">/</span> {formatClock(duration)}
-                </span>
-                <span className="flex-1" />
-                <button type="button" onClick={toggleFullscreen} data-testid="party-fullscreen" aria-label={fullscreen ? "Exit fullscreen" : "Enter fullscreen"} className="flex h-9 w-9 items-center justify-center rounded-full border border-white/12 bg-white/[0.06] text-white transition hover:bg-white/12">
-                  <Maximize className="h-4 w-4" aria-hidden="true" />
-                </button>
-              </div>
-            </div>
-          ) : null}
         </div>
 
         {connectionError ? <p role="status" className="mx-5 pb-2 text-xs text-amber-200/80">{connectionError}</p> : null}
@@ -629,28 +539,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
         </div>
       </div>
 
-      <aside className="flex h-[44vh] shrink-0 flex-col border-t border-white/[0.07] bg-[#080b12] lg:h-full lg:w-[360px] lg:border-l lg:border-t-0 xl:w-[400px]">
-        <div className="flex shrink-0 items-center gap-3 border-b border-white/[0.06] px-4 py-3">
-          {poster ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={poster} alt="" className="h-14 w-10 shrink-0 rounded-lg object-cover ring-1 ring-white/10" />
-          ) : (
-            <span className="flex h-14 w-10 shrink-0 items-center justify-center rounded-lg bg-white/[0.05] text-white/40 ring-1 ring-white/10"><Users className="h-5 w-5" aria-hidden="true" /></span>
-          )}
-          <div className="min-w-0 flex-1">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/40">Room code</p>
-            <p className="v3-display mt-0.5 truncate text-xl font-extrabold tracking-[0.16em] text-amber-200" data-testid="party-code-big">{displayCode}</p>
-            <p className="truncate text-[10px] text-white/35">{party?.title || ""}</p>
-          </div>
-          <div className="flex shrink-0 flex-col gap-1.5">
-            <button type="button" onClick={copyInvite} data-testid="party-copy-code" className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-3 py-1.5 text-[11px] font-medium text-white/75 transition hover:bg-white/10 hover:text-white">
-              {copied ? <Check className="h-3 w-3 text-emerald-300" aria-hidden="true" /> : <Copy className="h-3 w-3" aria-hidden="true" />}
-              {copied ? "Copied" : "Copy code"}
-            </button>
-            {titleHref ? <Link href={titleHref} className="inline-flex items-center justify-center rounded-full border border-white/10 bg-white/[0.05] px-3 py-1.5 text-[11px] font-medium text-white/75 transition hover:bg-white/10 hover:text-white">View film</Link> : null}
-          </div>
-        </div>
-
+      <aside className="flex h-[36vh] shrink-0 flex-col border-t border-white/[0.07] bg-[#080b12] lg:h-full lg:w-[360px] lg:border-l lg:border-t-0 xl:w-[400px]">
         <div className="flex shrink-0 items-center justify-between px-4 pb-1 pt-3">
           <h2 className="flex items-center gap-2 text-sm font-semibold text-white"><MessageCircle className="h-4 w-4 text-fuchsia-300" aria-hidden="true" /> Live chat</h2>
           <span className="text-[11px] text-white/35">{messages.length} messages</span>
@@ -661,7 +550,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
             Je në room-in <span className="font-mono font-semibold text-amber-200/90">{displayCode}</span>. {isHost ? "Ti je host-i." : "Po ndjek playback-un e host-it."}
           </p>
           {messages.map((message) => {
-            const own = message.name === (name.trim() || "Guest");
+            const own = message.name === name;
             return (
               <div key={message.id} data-testid="party-chat-message" className={cn("flex items-end gap-2", own ? "justify-end" : "justify-start")}>
                 {!own ? <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-fuchsia-400/20 text-[10px] font-bold uppercase text-fuchsia-200">{message.name.slice(0, 2)}</span> : null}
@@ -677,14 +566,6 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
         </div>
 
         <form onSubmit={(event) => void sendMessage(event)} className="shrink-0 border-t border-white/[0.06] p-3">
-          <div className="mb-2 flex items-center gap-2">
-            <label htmlFor="party-chat-name" className="shrink-0 text-[11px] font-medium text-white/40">Emri</label>
-            <input id="party-chat-name" type="text" value={name} onChange={(event) => {
-              const next = event.target.value.slice(0, 24);
-              setName(next);
-              try { window.localStorage.setItem(PARTY_NAME_KEY, next); } catch { /* ignore */ }
-            }} maxLength={24} autoComplete="nickname" data-testid="party-name-input" className="h-8 min-w-0 flex-1 rounded-lg border border-white/10 bg-white/[0.05] px-2.5 text-xs text-white outline-none transition focus:border-fuchsia-300/50" />
-          </div>
           <div className="flex items-center gap-2">
             <input type="text" value={text} onChange={(event) => setText(event.target.value)} onKeyDown={onChatKeyDown} placeholder="Shkruaj një mesazh…" maxLength={400} autoComplete="off" aria-label="Chat message" data-testid="party-chat-input" className="h-11 min-w-0 flex-1 rounded-full border border-white/10 bg-white/[0.06] px-4 text-sm text-white placeholder-white/30 outline-none transition focus:border-fuchsia-300/50 focus:bg-white/[0.08]" />
             <button type="submit" data-testid="party-chat-send" aria-label="Send message" disabled={!text.trim() || sending} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-amber-400 text-black transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-40">
