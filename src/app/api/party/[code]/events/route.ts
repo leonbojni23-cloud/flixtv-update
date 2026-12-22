@@ -68,7 +68,6 @@ export async function POST(request: Request, context: RouteContext) {
       allowGuestsControl?: unknown;
       clientTs?: unknown;
       scheduleStart?: unknown;
-      participantId?: unknown;
     };
 
     if (body.kind === "presence") {
