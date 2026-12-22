@@ -460,3 +460,50 @@ export function makePartyChatMessage(name: string, text: string): PartyChatMessa
     time: Date.now(),
   };
 }
+
+
+export interface PartyPushSubscriptionRecord {
+  participantId: string;
+  name: string;
+  subscription: {
+    endpoint: string;
+    expirationTime?: number | null;
+    keys: { p256dh: string; auth: string };
+  };
+}
+
+function pushSubscriptionsKey(code: string) {
+  return "flix:party:" + code + ":push";
+}
+
+export async function savePartyPushSubscription(
+  code: string,
+  record: PartyPushSubscriptionRecord
+): Promise<void> {
+  const normalized = normalizeRoomCode(code);
+  if (normalized.length !== 6) throw new Error("Invalid room code.");
+  await redisCommand(["HSET", pushSubscriptionsKey(normalized), record.participantId, JSON.stringify(record)]);
+  await redisCommand(["EXPIRE", pushSubscriptionsKey(normalized), ROOM_TTL]);
+}
+
+export async function removePartyPushSubscription(code: string, participantId: string): Promise<void> {
+  const normalized = normalizeRoomCode(code);
+  if (normalized.length !== 6 || !/^[A-Za-z0-9_-]{16,80}$/.test(participantId)) return;
+  await redisCommand(["HDEL", pushSubscriptionsKey(normalized), participantId]);
+}
+
+export async function getPartyPushSubscriptions(code: string): Promise<PartyPushSubscriptionRecord[]> {
+  const normalized = normalizeRoomCode(code);
+  if (normalized.length !== 6) return [];
+  const raw = await redisCommand(["HVALS", pushSubscriptionsKey(normalized)]);
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((value) => parseJson<PartyPushSubscriptionRecord>(value))
+    .filter((value): value is PartyPushSubscriptionRecord => Boolean(
+      value &&
+      typeof value.participantId === "string" &&
+      typeof value.subscription?.endpoint === "string" &&
+      typeof value.subscription?.keys?.p256dh === "string" &&
+      typeof value.subscription?.keys?.auth === "string"
+    ));
+}
