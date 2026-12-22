@@ -206,6 +206,7 @@ export function PartiesView() {
 
       try {
         window.localStorage.setItem(PARTY_NAME_KEY, selectedName);
+        window.localStorage.setItem(PARTY_NAME_KEY + ":" + data.room.code, selectedName);
         window.localStorage.setItem(PARTY_HOST_TOKEN_KEY_PREFIX + data.room.code, data.hostToken);
       } catch {
         throw new Error("Shfletuesi nuk lejoi ruajtjen e emrit ose të aksesit të host-it. Aktivizo local storage dhe provo sërish.");
@@ -239,6 +240,7 @@ export function PartiesView() {
       if (!response.ok || !data.room) throw new Error(data.error || "Ky room nuk ekziston ose ka skaduar.");
       try {
         window.localStorage.setItem(PARTY_NAME_KEY, selectedName);
+        window.localStorage.setItem(PARTY_NAME_KEY + ":" + code, selectedName);
       } catch {
         throw new Error("Shfletuesi nuk lejoi ruajtjen e emrit. Aktivizo local storage dhe provo sërish.");
       }
