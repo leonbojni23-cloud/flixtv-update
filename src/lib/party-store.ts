@@ -372,7 +372,16 @@ export async function writePartyPlayback(
     local currentRaw = redis.call("GET", KEYS[1])
     if currentRaw then
       local current = cjson.decode(currentRaw)
-      local currentUpdatedAt = tonumber(current.updatedAt) or tonumber(current.ts) or 0
+      local currentUpdatedAt = tonumber(current.updatedAt)
+      if not currentUpdatedAt then
+        currentUpdatedAt = tonumber(current.ts) or 0
+        -- Compatibility with rooms created before updatedAt was introduced:
+        -- old coordinated starts used +1500ms; join barriers used +2500ms.
+        if current.startAt then
+          local leadMs = current.syncId and 2500 or 1500
+          currentUpdatedAt = math.max(0, currentUpdatedAt - leadMs)
+        end
+      end
       -- Reject late-arriving updates from an older controller timeline.
       -- Use updatedAt rather than ts because ts may intentionally be in the future (startAt).
       if tonumber(ARGV[5]) < currentUpdatedAt then
