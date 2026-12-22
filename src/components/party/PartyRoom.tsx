@@ -105,6 +105,8 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
     }));
     url.searchParams.set("autoplay", "0");
     url.searchParams.set("autonext", "0");
+    url.searchParams.set("resume", "0");
+    url.searchParams.set("servers", "85,86,93,92,80,87,96,84,94,88,82,81,95,91");
     return url.toString();
   }, [party?.id, settings.subtitleLanguage]);
 
