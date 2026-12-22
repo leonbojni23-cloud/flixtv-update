@@ -49,7 +49,7 @@ export async function POST(request: Request, context: RouteContext) {
   if (code.length !== 6) return NextResponse.json({ error: "Invalid room code." }, { status: 400 });
 
   try {
-    const { room } = await getPartyRoom(code);
+    const room = await getPartyRoomRecord(code);
     if (!room) return NextResponse.json({ error: "Room not found or expired." }, { status: 404 });
 
     const body = await request.json() as {
