@@ -142,7 +142,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
       paused,
       time: Math.max(0, Number.isFinite(time) ? time : 0),
       controllerId,
-      sentAt: Date.now(),
+      sentAt: Date.now() + serverClockOffsetRef.current,
     };
     if (playbackSendInFlightRef.current) return;
 
