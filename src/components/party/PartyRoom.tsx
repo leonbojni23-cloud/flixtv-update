@@ -79,7 +79,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
   const [connectionError, setConnectionError] = useState("");
   const [connected, setConnected] = useState(false);
   const [participantsCount, setParticipantsCount] = useState(0);
-  const [guestControl, setGuestControl] = useState(true);
+  const [guestControl, setGuestControl] = useState(false);
   const [permissionBusy, setPermissionBusy] = useState(false);
 
   const [isHost, setIsHost] = useState(false);
@@ -966,6 +966,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
                 )}
               >
                 {guestControl ? <Unlock className="h-4 w-4" aria-hidden="true" /> : <Lock className="h-4 w-4" aria-hidden="true" />}
+                <span className="sm:hidden">{guestControl ? "Blloko" : "Lejo"}</span>
                 <span className="hidden sm:inline">{guestControl ? "Blloko kontrollin" : "Lejo kontrollin"}</span>
               </button>
             ) : null}
