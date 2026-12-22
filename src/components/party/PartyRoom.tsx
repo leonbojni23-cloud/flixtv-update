@@ -76,6 +76,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
   const [streamError, setStreamError] = useState("");
   const [retryKey, setRetryKey] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [playerFullscreen, setPlayerFullscreen] = useState(false);
 
   isHostRef.current = isHost;
 
@@ -358,7 +359,11 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
       }
 
       const numericInfo = Number(payload.info);
-      if (payload.event === "play") {
+      if (payload.event === "fullscreen") {
+        setPlayerFullscreen(true);
+      } else if (payload.event === "exitfullscreen") {
+        setPlayerFullscreen(false);
+      } else if (payload.event === "play") {
         readyRef.current = true;
         playbackUnlockedRef.current = true;
         setStarted(true);
@@ -422,7 +427,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
   useEffect(() => {
     const element = chatNotificationRef.current;
     if (!incomingNotification) {
-      if (element && element.matches(":popover-open")) {
+      if (element && typeof element.hidePopover === "function" && element.matches(":popover-open")) {
         try { element.hidePopover(); } catch { /* already closed or unsupported */ }
       }
       return;
@@ -434,7 +439,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
 
     const timeout = window.setTimeout(() => setIncomingNotification(null), 6000);
     return () => window.clearTimeout(timeout);
-  }, [incomingNotification]);
+  }, [incomingNotification, playerFullscreen]);
 
 
 
