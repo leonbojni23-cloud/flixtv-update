@@ -8,6 +8,7 @@ import {
   hostTokenMatches,
   makePartyChatMessage,
   normalizeRoomCode,
+  pausePartyForJoin,
   readPartyEvents,
   setPartyGuestControl,
   updatePartyPresence,
@@ -62,6 +63,7 @@ export async function POST(request: Request, context: RouteContext) {
       participantId?: unknown;
       controllerId?: unknown;
       allowGuestsControl?: unknown;
+      clientTs?: unknown;
     };
 
     if (body.kind === "presence") {
@@ -80,7 +82,9 @@ export async function POST(request: Request, context: RouteContext) {
         body.name,
         body.action
       );
-      return NextResponse.json({ participantsCount: presence.count }, {
+      const playbackPausedForJoin = body.action === "join" && presence.joined;
+      if (playbackPausedForJoin) await pausePartyForJoin(code);
+      return NextResponse.json({ participantsCount: presence.count, playbackPausedForJoin }, {
         headers: { "Cache-Control": "no-store, max-age=0" },
       });
     }
@@ -135,7 +139,11 @@ export async function POST(request: Request, context: RouteContext) {
         by: hostAuthorized ? room.host : (typeof body.name === "string" ? body.name.slice(0, 24) : "Guest"),
         controllerId: controllerId || "host",
       };
-      const eventId = await writePartyPlayback(code, state);
+      const clientTs = Number(body.clientTs);
+      const eventId = await writePartyPlayback(code, state, Number.isFinite(clientTs) ? clientTs : Date.now());
+      if (!eventId) {
+        return NextResponse.json({ error: "Playback was paused to synchronize a participant who just joined." }, { status: 409 });
+      }
       return NextResponse.json({ eventId, state }, { status: 201 });
     }
 
