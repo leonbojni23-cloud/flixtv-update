@@ -26,6 +26,13 @@ function validCode(code: string): boolean {
   return /^[A-Z0-9]{6}$/.test(code);
 }
 
+function compareStreamIds(left: string, right: string): number {
+  const [leftMs, leftSeq] = left.split("-").map(Number);
+  const [rightMs, rightSeq] = right.split("-").map(Number);
+  if (![leftMs, leftSeq, rightMs, rightSeq].every(Number.isFinite)) return 0;
+  return leftMs - rightMs || leftSeq - rightSeq;
+}
+
 function uniqueMessages(current: PartyChatMessage[], incoming: PartyChatMessage): PartyChatMessage[] {
   if (current.some((message) => message.id === incoming.id)) return current;
   return [...current, incoming].slice(-120);
@@ -52,7 +59,6 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
   const playbackSendInFlightRef = useRef(false);
   const lastPlaybackClientTsRef = useRef(0);
   const queuedPlaybackRef = useRef<{ paused: boolean; time: number; controllerId: string; sentAt: number; scheduleStart: boolean } | null>(null);
-  const activeRef = useRef(true);
   const isHostRef = useRef(false);
   const hostTokenRef = useRef("");
   const readyRef = useRef(false);
@@ -260,6 +266,15 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
   }, [code, name, schedulePlaybackStart]);
 
   const applyRemoteSync = useCallback((state: PartyPlaybackState) => {
+    const current = currentPlaybackRef.current;
+    if (
+      current &&
+      typeof current.updatedAt === "number" &&
+      typeof state.updatedAt === "number" &&
+      state.updatedAt < current.updatedAt
+    ) {
+      return;
+    }
     currentPlaybackRef.current = state;
     const controllerId = state.controllerId || "";
     activeControllerRef.current = controllerId;
@@ -423,8 +438,9 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
   }, [code, valid]);
 
   useEffect(() => {
-    if (!hydrated || !party) return;
-    activeRef.current = true;
+    if (!hydrated || !party || !nameConfirmed) return;
+    let pollActive = true;
+    let pollController: AbortController | null = null;
 
     const processEvent = (event: PartyStreamEvent) => {
       if (event.payload.kind === "chat") {
@@ -455,36 +471,49 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
     };
 
     const poll = async () => {
-      while (activeRef.current) {
+      while (pollActive) {
+        const controller = new AbortController();
+        pollController = controller;
         try {
           const response = await fetch(
             "/api/party/" + code + "/events?after=" + encodeURIComponent(cursorRef.current),
-            { cache: "no-store" }
+            { cache: "no-store", signal: controller.signal }
           );
+          if (!pollActive) return;
           const data = await response.json() as { error?: string; events?: PartyStreamEvent[]; participantsCount?: number };
+          if (!pollActive) return;
           if (!response.ok) throw new Error(data.error || "Room connection failed.");
           if (typeof data.participantsCount === "number") {
             setParticipantsCount(Math.max(0, data.participantsCount));
           }
           const events = Array.isArray(data.events) ? data.events : [];
           for (const event of events) {
-            if (!activeRef.current) return;
+            if (!pollActive) return;
+            // Multiple long-poll responses can complete out of order. Never
+            // replay an event or move the shared cursor backwards.
+            if (compareStreamIds(event.id, cursorRef.current) <= 0) continue;
             processEvent(event);
             cursorRef.current = event.id;
           }
           setConnected(true);
           setConnectionError("");
         } catch (error) {
+          if (!pollActive) return;
           setConnected(false);
           setConnectionError(error instanceof Error ? error.message : "Lidhja me room-in u ndërpre.");
           await new Promise((resolve) => window.setTimeout(resolve, 1400));
+        } finally {
+          if (pollController === controller) pollController = null;
         }
       }
     };
 
     void poll();
-    return () => { activeRef.current = false; };
-  }, [code, hydrated, party, applyRemoteSync, name, sendPlayback]);
+    return () => {
+      pollActive = false;
+      pollController?.abort();
+    };
+  }, [code, hydrated, party, nameConfirmed, applyRemoteSync, name, sendPlayback]);
   
   useEffect(() => {
     if (!hydrated || !party || !nameConfirmed || !name.trim()) return;
