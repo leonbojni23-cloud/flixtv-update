@@ -227,8 +227,8 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
       if (event.payload.kind === "chat") {
         const message = event.payload.message;
         setMessages((current) => uniqueMessages(current, message));
-      } else if (event.payload.kind === "sync" && !isHostRef.current) {
-        applyRemoteSync(event.payload);
+      } else if (event.payload.kind === "sync") {
+        if (!isHostRef.current) applyRemoteSync(event.payload);
       } else if (event.payload.kind === "presence") {
         setParticipantsCount(Math.max(0, event.payload.count));
         const actionText = event.payload.action === "join" ? "u bashkua në room." : "u largua nga room-i.";
