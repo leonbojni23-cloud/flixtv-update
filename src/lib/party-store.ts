@@ -90,6 +90,12 @@ export function normalizeRoomCode(value: string): string {
   return String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
 }
 
+export async function getPartyRoomRecord(code: string): Promise<PartyRoomRecord | null> {
+  const normalized = normalizeRoomCode(code);
+  if (normalized.length !== 6) return null;
+  return parseJson<PartyRoomRecord>(await redisCommand(["GET", roomKey(normalized)]));
+}
+
 export async function createPartyRoom(input: {
   title: string;
   host: string;
