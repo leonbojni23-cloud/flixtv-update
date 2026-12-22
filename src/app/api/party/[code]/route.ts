@@ -18,7 +18,7 @@ export async function GET(_request: Request, context: RouteContext) {
   try {
     const room = await getPartyRoom(code);
     if (!room.room) return NextResponse.json({ error: "Ky room nuk ekziston ose ka skaduar." }, { status: 404 });
-    return NextResponse.json(room, {
+    return NextResponse.json({ ...room, serverTime: Date.now() }, {
       headers: { "Cache-Control": "no-store, max-age=0" },
     });
   } catch (error) {
