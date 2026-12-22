@@ -24,10 +24,20 @@ export interface PartyChatMessage {
   name: string;
   text: string;
   time: number;
+  system?: boolean;
+}
+
+export interface PartyPresenceEvent {
+  action: "join" | "leave";
+  participantId: string;
+  name: string;
+  count: number;
+  time: number;
 }
 
 export type PartyEvent =
   | { kind: "chat"; message: PartyChatMessage }
+  | { kind: "presence" } & PartyPresenceEvent
   | ({ kind: "sync" } & PartyPlaybackState);
 
 export interface PartyStreamEvent {
@@ -37,11 +47,14 @@ export interface PartyStreamEvent {
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const ROOM_TTL = Math.max(3600, Math.min(604800, Number(process.env.PARTY_ROOM_TTL_SECONDS) || 86400));
+const PRESENCE_TTL_MS = 45_000;
 
 function roomKey(code: string) { return "flix:party:" + code; }
 function hostKey(code: string) { return "flix:party:" + code + ":host"; }
 function stateKey(code: string) { return "flix:party:" + code + ":state"; }
 function eventsKey(code: string) { return "flix:party:" + code + ":events"; }
+function presenceKey(code: string) { return "flix:party:" + code + ":presence"; }
+function presenceNamesKey(code: string) { return "flix:party:" + code + ":presence:names"; }
 
 function stringValue(value: unknown): string | null {
   return typeof value === "string" ? value : null;
@@ -58,10 +71,16 @@ function streamEntryToEvent(row: unknown): PartyStreamEvent | null {
   for (let index = 0; index + 1 < fields.length; index += 2) {
     if (fields[index] === "payload") {
       const payload = parseJson<PartyEvent>(fields[index + 1]);
-      if (payload && (payload.kind === "chat" || payload.kind === "sync")) return { id: row[0], payload };
+      if (payload && (payload.kind === "chat" || payload.kind === "sync" || payload.kind === "presence")) {
+        return { id: row[0], payload };
+      }
     }
   }
   return null;
+}
+
+function safeParticipantName(value: string): string {
+  return value.replace(/[\\u0000-\\u001f\\u007f]/g, "").trim().replace(/\\s+/g, " ").slice(0, 24) || "Guest";
 }
 
 export function normalizeRoomCode(value: string): string {
@@ -98,15 +117,110 @@ export async function createPartyRoom(input: {
   throw new Error("Could not allocate a unique party code. Try again.");
 }
 
+async function pruneExpiredPartyPresence(code: string, now = Date.now()): Promise<number> {
+  const key = presenceKey(code);
+  const namesKey = presenceNamesKey(code);
+  const expiredRaw = await redisCommand(["ZRANGEBYSCORE", key, "-inf", String(now - PRESENCE_TTL_MS)]);
+  const expired = Array.isArray(expiredRaw)
+    ? expiredRaw.filter((item): item is string => typeof item === "string")
+    : [];
+
+  if (expired.length) {
+    const names = await Promise.all(expired.map(async (id) => stringValue(await redisCommand(["HGET", namesKey, id])) || "Guest"));
+    await redisCommand(["ZREM", key, ...expired]);
+    await redisCommand(["HDEL", namesKey, ...expired]);
+    const remaining = Number(await redisCommand(["ZCARD", key])) || 0;
+    for (let index = 0; index < expired.length; index++) {
+      await appendPartyEvent(code, {
+        kind: "presence",
+        action: "leave",
+        participantId: expired[index],
+        name: names[index],
+        count: remaining + expired.length - index - 1,
+        time: now,
+      });
+    }
+    return remaining;
+  }
+
+  return Number(await redisCommand(["ZCARD", key])) || 0;
+}
+
+export async function getPartyPresenceCount(code: string): Promise<number> {
+  const normalized = normalizeRoomCode(code);
+  if (normalized.length !== 6) return 0;
+  return pruneExpiredPartyPresence(normalized);
+}
+
+export async function updatePartyPresence(
+  code: string,
+  participantId: string,
+  name: string,
+  action: "join" | "heartbeat" | "leave"
+): Promise<{ count: number }> {
+  const normalized = normalizeRoomCode(code);
+  if (normalized.length !== 6) throw new Error("Invalid room code.");
+
+  const key = presenceKey(normalized);
+  const namesKey = presenceNamesKey(normalized);
+  const safeName = safeParticipantName(name);
+  await pruneExpiredPartyPresence(normalized);
+
+  const previous = await redisCommand(["ZSCORE", key, participantId]);
+  if (action === "leave") {
+    const removed = Number(await redisCommand(["ZREM", key, participantId])) || 0;
+    if (removed > 0) {
+      const storedName = stringValue(await redisCommand(["HGET", namesKey, participantId])) || safeName;
+      await redisCommand(["HDEL", namesKey, participantId]);
+      const count = Number(await redisCommand(["ZCARD", key])) || 0;
+      await appendPartyEvent(normalized, {
+        kind: "presence",
+        action: "leave",
+        participantId,
+        name: storedName,
+        count,
+        time: Date.now(),
+      });
+      return { count };
+    }
+    return { count: Number(await redisCommand(["ZCARD", key])) || 0 };
+  }
+
+  const now = Date.now();
+  await redisCommand(["ZADD", key, String(now), participantId]);
+  await redisCommand(["HSET", namesKey, participantId, safeName]);
+  await Promise.all([
+    redisCommand(["EXPIRE", key, ROOM_TTL]),
+    redisCommand(["EXPIRE", namesKey, ROOM_TTL]),
+  ]);
+
+  const count = Number(await redisCommand(["ZCARD", key])) || 0;
+  if (previous === null) {
+    await appendPartyEvent(normalized, {
+      kind: "presence",
+      action: "join",
+      participantId,
+      name: safeName,
+      count,
+      time: now,
+    });
+  }
+  return { count };
+}
+
 export async function getPartyRoom(code: string): Promise<{
   room: PartyRoomRecord | null;
   playback: PartyPlaybackState | null;
   latestEventId: string;
   messages: PartyChatMessage[];
+  participantsCount: number;
 }> {
   const normalized = normalizeRoomCode(code);
-  if (normalized.length !== 6) return { room: null, playback: null, latestEventId: "0-0", messages: [] };
+  if (normalized.length !== 6) {
+    return { room: null, playback: null, latestEventId: "0-0", messages: [], participantsCount: 0 };
+  }
 
+  const participantsCount = await getPartyPresenceCount(normalized);
   const [roomRaw, playbackRaw, streamRaw] = await Promise.all([
     redisCommand(["GET", roomKey(normalized)]),
     redisCommand(["GET", stateKey(normalized)]),
@@ -118,12 +232,24 @@ export async function getPartyRoom(code: string): Promise<{
   const rows = Array.isArray(streamRaw) ? streamRaw : [];
   const events = rows.map(streamEntryToEvent).filter((item): item is PartyStreamEvent => Boolean(item));
   const messages = events
-    .filter((item) => item.payload.kind === "chat")
-    .map((item) => (item.payload as Extract<PartyEvent, { kind: "chat" }>).message)
+    .flatMap((item): PartyChatMessage[] => {
+      if (item.payload.kind === "chat") return [item.payload.message];
+      if (item.payload.kind === "presence") {
+        const actionText = item.payload.action === "join" ? "u bashkua në room." : "u largua nga room-i.";
+        return [{
+          id: item.id,
+          name: "FLIXTV",
+          text: item.payload.name + " " + actionText,
+          time: item.payload.time,
+          system: true,
+        }];
+      }
+      return [];
+    })
     .reverse()
     .slice(-100);
   const latestEventId = events[0]?.id || "0-0";
-  return { room, playback, latestEventId, messages };
+  return { room, playback, latestEventId, messages, participantsCount };
 }
 
 export async function getPartyHostToken(code: string): Promise<string | null> {
@@ -142,6 +268,8 @@ export async function appendPartyEvent(code: string, payload: PartyEvent): Promi
     redisCommand(["EXPIRE", hostKey(normalized), ROOM_TTL]),
     redisCommand(["EXPIRE", stateKey(normalized), ROOM_TTL]),
     redisCommand(["EXPIRE", eventsKey(normalized), ROOM_TTL]),
+    redisCommand(["EXPIRE", presenceKey(normalized), ROOM_TTL]),
+    redisCommand(["EXPIRE", presenceNamesKey(normalized), ROOM_TTL]),
   ]);
   return eventId;
 }
