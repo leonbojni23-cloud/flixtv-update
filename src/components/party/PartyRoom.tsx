@@ -557,7 +557,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
                 {!own ? <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-fuchsia-400/20 text-[10px] font-bold uppercase text-fuchsia-200">{message.name.slice(0, 2)}</span> : null}
                 <div className={cn("max-w-[82%] rounded-2xl px-3.5 py-2 text-sm leading-snug shadow-sm", own ? "rounded-br-md bg-amber-400 text-black" : "rounded-bl-md border border-white/[0.07] bg-white/[0.055] text-white/90")}>
                   <p className={cn("mb-0.5 flex items-center gap-2 text-[10px] font-semibold", own ? "text-black/60" : "text-fuchsia-200/80")}>
-                    <span>{own ? "Ti" : message.name}</span><span className={own ? "font-normal text-black/45" : "font-normal text-white/35"}>{chatTime(message.time)}</span>
+                    <span>{message.name}</span><span className={own ? "font-normal text-black/45" : "font-normal text-white/35"}>{chatTime(message.time)}</span>
                   </p>
                   <p className="break-words">{message.text}</p>
                 </div>
