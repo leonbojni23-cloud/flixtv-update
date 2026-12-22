@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import {
-  ArrowLeft, Check, Crown, Link2, Loader2, MessageCircle, Radio, RotateCcw,
-  Send, TriangleAlert, Users, X,
+  ArrowLeft, Check, Crown, Link2, Loader2, Lock, MessageCircle, Radio, RotateCcw,
+  Send, ShieldCheck, TriangleAlert, Unlock, Users, X,
 } from "lucide-react";
 import { useSettings, useUi } from "@/components/AppProviders";
 import { cn } from "@/lib/format";
@@ -40,6 +40,13 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const cursorRef = useRef("0-0");
   const presenceIdRef = useRef("");
+  const serverClockOffsetRef = useRef(0);
+  const currentPlaybackRef = useRef<PartyPlaybackState | null>(null);
+  const activeControllerRef = useRef("");
+  const canControlRef = useRef(false);
+  const suppressPlayerEventsUntilRef = useRef(0);
+  const playbackSendInFlightRef = useRef(false);
+  const queuedPlaybackRef = useRef<{ paused: boolean; time: number; controllerId: string } | null>(null);
   const activeRef = useRef(true);
   const isHostRef = useRef(false);
   const hostTokenRef = useRef("");
@@ -59,6 +66,8 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
   const [connectionError, setConnectionError] = useState("");
   const [connected, setConnected] = useState(false);
   const [participantsCount, setParticipantsCount] = useState(0);
+  const [guestControl, setGuestControl] = useState(true);
+  const [permissionBusy, setPermissionBusy] = useState(false);
 
   const [isHost, setIsHost] = useState(false);
   const [name, setName] = useState("");
@@ -79,6 +88,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
   const [playerFullscreen, setPlayerFullscreen] = useState(false);
 
   isHostRef.current = isHost;
+  canControlRef.current = isHost || guestControl;
 
   const displayCode = formatPartyCode(code);
 
@@ -117,54 +127,95 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
   }, []);
 
   const sendPlayback = useCallback(async (paused: boolean, time: number) => {
-    if (!isHostRef.current || !hostTokenRef.current) return;
-    const safeTime = Math.max(0, Number.isFinite(time) ? time : 0);
-    lastSyncSentRef.current = Date.now();
+    if (!canControlRef.current) return;
+    const controllerId = presenceIdRef.current || (isHostRef.current ? "host:" + code : "");
+    if (!controllerId) return;
+
+    activeControllerRef.current = controllerId;
+    queuedPlaybackRef.current = {
+      paused,
+      time: Math.max(0, Number.isFinite(time) ? time : 0),
+      controllerId,
+    };
+    if (playbackSendInFlightRef.current) return;
+
+    playbackSendInFlightRef.current = true;
     try {
-      const response = await fetch("/api/party/" + code + "/events", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-party-host-token": hostTokenRef.current,
-        },
-        body: JSON.stringify({ kind: "sync", paused, time: safeTime }),
-        cache: "no-store",
-      });
-      if (!response.ok) throw new Error("Playback state was rejected by the room server.");
+      while (queuedPlaybackRef.current) {
+        const next = queuedPlaybackRef.current;
+        queuedPlaybackRef.current = null;
+        const response = await fetch("/api/party/" + code + "/events", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(hostTokenRef.current ? { "x-party-host-token": hostTokenRef.current } : {}),
+          },
+          body: JSON.stringify({
+            kind: "sync",
+            paused: next.paused,
+            time: next.time,
+            controllerId: next.controllerId,
+            name,
+          }),
+          cache: "no-store",
+        });
+        const data = await response.json() as { error?: string; state?: PartyPlaybackState };
+        if (!response.ok || !data.state) {
+          if (!isHostRef.current && response.status === 403) {
+            setGuestControl(false);
+            activeControllerRef.current = currentPlaybackRef.current?.controllerId || "";
+          }
+          throw new Error(data.error || "Playback update was rejected.");
+        }
+        currentPlaybackRef.current = data.state;
+        activeControllerRef.current = data.state.controllerId || next.controllerId;
+        lastSyncSentRef.current = performance.now();
+      }
       setConnectionError("");
-    } catch {
-      setConnectionError("Lidhja me room-in u ndërpre. Po provojmë përsëri.");
+    } catch (error) {
+      setConnectionError(error instanceof Error ? error.message : "Lidhja me room-in u ndërpre. Po provojmë përsëri.");
+    } finally {
+      playbackSendInFlightRef.current = false;
     }
-  }, [code]);
+  }, [code, name]);
 
   const applyRemoteSync = useCallback((state: PartyPlaybackState) => {
-    if (isHostRef.current) return;
+    currentPlaybackRef.current = state;
+    const controllerId = state.controllerId || "";
+    activeControllerRef.current = controllerId;
+    if (controllerId && controllerId === presenceIdRef.current) return;
     if (!readyRef.current) {
       pendingSyncRef.current = state;
       return;
     }
-    const elapsed = state.paused ? 0 : Math.max(0, (Date.now() - state.ts) / 1000);
+
+    const estimatedServerNow = Date.now() + serverClockOffsetRef.current;
+    const elapsed = state.paused ? 0 : Math.max(0, (estimatedServerNow - state.ts) / 1000);
     const target = Math.max(0, state.time + elapsed);
     const drift = Math.abs(timeRef.current - target);
-    if (drift > 1.25) {
+
+    suppressPlayerEventsUntilRef.current = Date.now() + 1400;
+    if (drift > 1.1) {
       sendPlayerCommand("seek", target);
       timeRef.current = target;
     }
+
     if (state.paused) {
-      sendPlayerCommand("pause");
+      if (playing) sendPlayerCommand("pause");
       setPlaying(false);
     } else if (playbackUnlockedRef.current) {
-      sendPlayerCommand("play");
+      if (!playing) sendPlayerCommand("play");
       setPlaying(true);
       setStarted(true);
     } else {
-      // Browsers block audible/autoplay media until the guest taps Play once.
+      // Mobile browsers require one local gesture before remote playback can start.
       pendingSyncRef.current = state;
       setPlaying(false);
     }
-    lastDriftFixRef.current = Date.now();
+
+    lastDriftFixRef.current = performance.now();
     pendingSyncRef.current = state;
-  }, [sendPlayerCommand]);
+  }, [playing, sendPlayerCommand]);
 
   useEffect(() => {
     if (!valid) {
@@ -179,6 +230,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
 
     const loadRoom = async () => {
       try {
+        const requestStartedAt = Date.now();
         const response = await fetch("/api/party/" + code, { cache: "no-store" });
         const data = await response.json() as {
           error?: string;
@@ -187,8 +239,13 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
           latestEventId?: string;
           messages?: PartyChatMessage[];
           participantsCount?: number;
+          serverTime?: number;
         };
+        const responseReceivedAt = Date.now();
         if (!response.ok || !data.room) throw new Error(data.error || "Ky room nuk ekziston ose ka skaduar.");
+        if (typeof data.serverTime === "number") {
+          serverClockOffsetRef.current = data.serverTime - ((requestStartedAt + responseReceivedAt) / 2);
+        }
 
         let token = "";
         let storedName = "";
@@ -206,10 +263,15 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
         setName(storedName.trim().slice(0, 24));
         setNameConfirmed(Boolean(storedName.trim()));
         setParty(data.room);
+        setGuestControl(data.room.guestControl !== false);
         setMessages(Array.isArray(data.messages) ? data.messages : []);
         setParticipantsCount(Math.max(0, Number(data.participantsCount) || 0));
         cursorRef.current = data.latestEventId || "0-0";
-        if (data.playback) pendingSyncRef.current = data.playback;
+        if (data.playback) {
+          pendingSyncRef.current = data.playback;
+          currentPlaybackRef.current = data.playback;
+          activeControllerRef.current = data.playback.controllerId || "";
+        }
         setHydrated(true);
       } catch (error) {
         if (!live) return;
@@ -232,7 +294,12 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
         setMessages((current) => uniqueMessages(current, message));
         if (!message.system && message.name !== name) setIncomingNotification(message);
       } else if (event.payload.kind === "sync") {
-        if (!isHostRef.current) applyRemoteSync(event.payload);
+        applyRemoteSync(event.payload);
+      } else if (event.payload.kind === "permission") {
+        setGuestControl(event.payload.allowGuestsControl);
+        if (!event.payload.allowGuestsControl && !isHostRef.current) {
+          activeControllerRef.current = currentPlaybackRef.current?.controllerId || "";
+        }
       } else if (event.payload.kind === "presence") {
         const presence = event.payload;
         setParticipantsCount(Math.max(0, presence.count));
@@ -368,34 +435,58 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
         playbackUnlockedRef.current = true;
         setStarted(true);
         setPlaying(true);
-        if (isHostRef.current) void sendPlayback(false, timeRef.current);
+
+        if (Date.now() < suppressPlayerEventsUntilRef.current) return;
+        const pending = pendingSyncRef.current;
+        if (pending && !pending.paused && pending.controllerId !== presenceIdRef.current && activeControllerRef.current !== presenceIdRef.current) {
+          applyRemoteSync(pending);
+          return;
+        }
+        if (canControlRef.current) {
+          void sendPlayback(false, timeRef.current);
+        } else if (currentPlaybackRef.current) {
+          applyRemoteSync(currentPlaybackRef.current);
+        }
       } else if (payload.event === "pause") {
         setPlaying(false);
-        if (isHostRef.current) void sendPlayback(true, timeRef.current);
+        if (Date.now() < suppressPlayerEventsUntilRef.current) return;
+        if (canControlRef.current) {
+          void sendPlayback(true, timeRef.current);
+        } else if (currentPlaybackRef.current) {
+          applyRemoteSync(currentPlaybackRef.current);
+        }
       } else if (payload.event === "time") {
         if (Number.isFinite(numericInfo) && numericInfo >= 0) {
           timeRef.current = numericInfo;
           readyRef.current = true;
-          if (!isHostRef.current && pendingSyncRef.current && Date.now() - lastDriftFixRef.current > 2500) {
-            applyRemoteSync(pendingSyncRef.current);
-          } else if (isHostRef.current && playing && Date.now() - lastSyncSentRef.current >= 2800) {
+          const myControllerId = presenceIdRef.current;
+          const ownsPlayback = Boolean(myControllerId && activeControllerRef.current === myControllerId);
+          if (ownsPlayback && canControlRef.current && playing && performance.now() - lastSyncSentRef.current >= 900) {
             void sendPlayback(false, numericInfo);
+          } else if (!ownsPlayback && currentPlaybackRef.current && performance.now() - lastDriftFixRef.current >= 900) {
+            applyRemoteSync(currentPlaybackRef.current);
           }
         }
       } else if (payload.event === "duration") {
         if (Number.isFinite(numericInfo) && numericInfo > 0) {
           durationRef.current = numericInfo;
           readyRef.current = true;
-          if (pendingSyncRef.current && !isHostRef.current) applyRemoteSync(pendingSyncRef.current);
+          if (pendingSyncRef.current) applyRemoteSync(pendingSyncRef.current);
         }
       } else if (payload.event === "seek") {
         if (Number.isFinite(numericInfo) && numericInfo >= 0) {
           timeRef.current = numericInfo;
-          if (isHostRef.current) void sendPlayback(playing ? false : true, numericInfo);
+          if (Date.now() < suppressPlayerEventsUntilRef.current) return;
+          if (canControlRef.current) {
+            void sendPlayback(playing ? false : true, numericInfo);
+          } else if (currentPlaybackRef.current) {
+            applyRemoteSync(currentPlaybackRef.current);
+          }
         }
       } else if (payload.event === "ended") {
         setPlaying(false);
-        if (isHostRef.current) void sendPlayback(true, durationRef.current);
+        if (Date.now() < suppressPlayerEventsUntilRef.current) return;
+        if (canControlRef.current) void sendPlayback(true, durationRef.current);
       } else if (payload.event === "error") {
         setStreamError(String(payload.info || "BingeAPI nuk gjeti një stream të disponueshëm për këtë film."));
       }
@@ -404,14 +495,6 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
     window.addEventListener("message", onPlayerMessage);
     return () => window.removeEventListener("message", onPlayerMessage);
   }, [applyRemoteSync, playing, sendPlayback]);
-
-  useEffect(() => {
-    if (!isHost || !started || !playing) return;
-    const timer = window.setInterval(() => {
-      void sendPlayback(false, timeRef.current);
-    }, 3000);
-    return () => window.clearInterval(timer);
-  }, [isHost, started, playing, sendPlayback]);
 
   useEffect(() => {
     const oldOverflow = document.body.style.overflow;
@@ -442,6 +525,31 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
   }, [incomingNotification, playerFullscreen]);
 
 
+
+  const toggleGuestControl = async () => {
+    if (!isHost || !hostTokenRef.current || permissionBusy) return;
+    const nextAllowed = !guestControl;
+    setPermissionBusy(true);
+    try {
+      const response = await fetch("/api/party/" + code + "/events", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-party-host-token": hostTokenRef.current,
+        },
+        body: JSON.stringify({ kind: "permission", allowGuestsControl: nextAllowed }),
+        cache: "no-store",
+      });
+      const data = await response.json() as { error?: string; guestControl?: boolean };
+      if (!response.ok) throw new Error(data.error || "Leja e kontrollit nuk u ndryshua.");
+      setGuestControl(Boolean(data.guestControl));
+      toast(nextAllowed ? "Mysafirët mund ta kontrollojnë videon." : "Kontrolli i videos u bllokua për mysafirët.", "success");
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Leja e kontrollit nuk u ndryshua.", "error");
+    } finally {
+      setPermissionBusy(false);
+    }
+  };
 
   const sendMessage = async (event?: FormEvent) => {
     event?.preventDefault();
