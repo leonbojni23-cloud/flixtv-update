@@ -47,7 +47,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
   const canControlRef = useRef(false);
   const suppressPlayerEventsUntilRef = useRef(0);
   const playbackSendInFlightRef = useRef(false);
-  const queuedPlaybackRef = useRef<{ paused: boolean; time: number; controllerId: string } | null>(null);
+  const queuedPlaybackRef = useRef<{ paused: boolean; time: number; controllerId: string; sentAt: number } | null>(null);
   const activeRef = useRef(true);
   const isHostRef = useRef(false);
   const hostTokenRef = useRef("");
@@ -142,6 +142,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
       paused,
       time: Math.max(0, Number.isFinite(time) ? time : 0),
       controllerId,
+      sentAt: Date.now(),
     };
     if (playbackSendInFlightRef.current) return;
 
@@ -161,12 +162,14 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
             paused: next.paused,
             time: next.time,
             controllerId: next.controllerId,
+            clientTs: next.sentAt,
             name,
           }),
           cache: "no-store",
         });
         const data = await response.json() as { error?: string; state?: PartyPlaybackState };
         if (!response.ok || !data.state) {
+          if (response.status === 409) continue;
           if (!isHostRef.current && response.status === 403 && (data.error || "").includes("bllokuar")) {
             setGuestControl(false);
             activeControllerRef.current = currentPlaybackRef.current?.controllerId || "";
