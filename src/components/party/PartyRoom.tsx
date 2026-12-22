@@ -247,10 +247,19 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
           playingRef.current = false;
           lastAppliedPlaybackModeRef.current = "paused";
           setPlaying(false);
+        } else if (data.state.startAt && data.state.controllerId !== next.controllerId) {
+          // Remote devices wait for the shared startAt. The device whose real
+          // user gesture initiated Play must keep that native playback running;
+          // pausing it and replaying from a timer can be blocked by the browser.
+          playingRef.current = true;
+          lastAppliedPlaybackModeRef.current = "playing";
+          setStarted(true);
+          setPlaying(true);
         } else if (data.state.startAt) {
-          playingRef.current = false;
-          lastAppliedPlaybackModeRef.current = "paused";
-          schedulePlaybackStart(data.state);
+          playingRef.current = true;
+          lastAppliedPlaybackModeRef.current = "playing";
+          setStarted(true);
+          setPlaying(true);
         } else {
           playingRef.current = true;
           lastAppliedPlaybackModeRef.current = "playing";
@@ -622,10 +631,19 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
         setStarted(true);
 
         const latest = currentPlaybackRef.current;
-        // BingeAPI emits the same Play event for direct user input and for a
-        // postMessage command. The shared room state tells us whether this is
-        // an echo of an already accepted room Play or a new local request.
+        const estimatedServerNow = Date.now() + serverClockOffsetRef.current;
+
         if (latest && !latest.paused) {
+          // This can be either BingeAPI acknowledging a remote Play command or
+          // the user's first local click needed to unlock this iframe. In both
+          // cases, keep the player running and align it to the room timeline.
+          const timelineBase = typeof latest.startAt === "number" ? latest.startAt : latest.ts;
+          const target = Math.max(0, latest.time + Math.max(0, (estimatedServerNow - timelineBase) / 1000));
+          if (Math.abs(timeRef.current - target) > 1.1) {
+            remoteSeekTargetRef.current = { time: target, until: Date.now() + 2500 };
+            sendPlayerCommand("seek", target);
+            timeRef.current = target;
+          }
           playingRef.current = true;
           lastAppliedPlaybackModeRef.current = "playing";
           setPlaying(true);
@@ -633,7 +651,6 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
         }
 
         if (canControlRef.current) {
-          const estimatedServerNow = Date.now() + serverClockOffsetRef.current;
           const timelineBase = latest
             ? (typeof latest.startAt === "number" ? latest.startAt : latest.ts)
             : estimatedServerNow;
@@ -642,11 +659,13 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
               ? latest.time
               : Math.max(0, latest.time + Math.max(0, (estimatedServerNow - timelineBase) / 1000)))
             : timeRef.current;
-          // Convert the local click into one coordinated room start.
-          sendPlayerCommand("pause");
-          playingRef.current = false;
-          setPlaying(false);
-          suppressPlayerEventsUntilRef.current = Date.now() + 1800;
+
+          // The user's click already started BingeAPI. Keep that native
+          // playback running and publish a coordinated future start only for
+          // the other room members. Never pause/restart the initiating iframe.
+          playingRef.current = true;
+          lastAppliedPlaybackModeRef.current = "playing";
+          setPlaying(true);
           void sendPlayback(false, playbackTime, true);
         } else if (latest) {
           applyRemoteSync(latest);
