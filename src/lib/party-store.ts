@@ -165,9 +165,8 @@ export async function getPartyPresenceCount(code: string): Promise<number> {
 export async function isPartyParticipantActive(code: string, participantId: string): Promise<boolean> {
   const normalized = normalizeRoomCode(code);
   if (normalized.length !== 6 || !/^[A-Za-z0-9_-]{16,80}$/.test(participantId)) return false;
-  await pruneExpiredPartyPresence(normalized);
   const score = await redisCommand(["ZSCORE", presenceKey(normalized), participantId]);
-  return score !== null;
+  return typeof score === "string" && Number(score) >= Date.now() - PRESENCE_TTL_MS;
 }
 
 export async function setPartyGuestControl(code: string, allowed: boolean, by: string): Promise<void> {
@@ -303,7 +302,7 @@ export async function appendPartyEvent(code: string, payload: PartyEvent): Promi
 
 export async function writePartyPlayback(code: string, state: PartyPlaybackState): Promise<string> {
   const normalized = normalizeRoomCode(code);
-  const script = `\n    redis.call("SET", KEYS[1], ARGV[1], "EX", ARGV[3])\n    local eventId = redis.call("XADD", KEYS[2], "*", "payload", ARGV[2])\n    redis.call("XTRIM", KEYS[2], "MAXLEN", "~", ARGV[4])\n    for index = 3, #KEYS do redis.call("EXPIRE", KEYS[index], ARGV[3]) end\n    return eventId\n  `;
+  const script = `\n    redis.call("SET", KEYS[1], ARGV[1], "EX", ARGV[3])\n    local eventId = redis.call("XADD", KEYS[2], "*", "payload", ARGV[2])\n    redis.call("XTRIM", KEYS[2], "MAXLEN", "~", ARGV[4])\n    for index = 2, #KEYS do redis.call("EXPIRE", KEYS[index], ARGV[3]) end\n    return eventId\n  `;
   const eventId = stringValue(await redisCommand([
     "EVAL", script, 6,
     stateKey(normalized), eventsKey(normalized), roomKey(normalized), hostKey(normalized), presenceKey(normalized), presenceNamesKey(normalized),
