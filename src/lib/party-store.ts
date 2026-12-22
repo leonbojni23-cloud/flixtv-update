@@ -380,10 +380,23 @@ export async function pausePartyForJoin(code: string): Promise<string> {
 export async function writePartyPlayback(
   code: string,
   state: PartyPlaybackState,
-  clientTs = Date.now()
-): Promise<string | null> {
+  clientTs = Date.now(),
+  guestParticipantId?: string
+): Promise<string | null | "FORBIDDEN"> {
   const normalized = normalizeRoomCode(code);
   const script = `
+    -- Re-check guest permission and active presence atomically with the write.
+    -- A command already in flight cannot slip through after the host revokes access.
+    if ARGV[6] == "guest" then
+      local roomRaw = redis.call("GET", KEYS[3])
+      if not roomRaw then return "FORBIDDEN" end
+      local room = cjson.decode(roomRaw)
+      if room.guestControl ~= true then return "FORBIDDEN" end
+      local presenceScore = redis.call("ZSCORE", KEYS[5], ARGV[7])
+      if not presenceScore or tonumber(presenceScore) < tonumber(ARGV[8]) then
+        return "FORBIDDEN"
+      end
+    end
     local currentRaw = redis.call("GET", KEYS[1])
     if currentRaw then
       local current = cjson.decode(currentRaw)
@@ -413,7 +426,11 @@ export async function writePartyPlayback(
     "EVAL", script, 6,
     stateKey(normalized), eventsKey(normalized), roomKey(normalized), hostKey(normalized), presenceKey(normalized), presenceNamesKey(normalized),
     JSON.stringify(state), JSON.stringify({ kind: "sync", ...state }), ROOM_TTL, 500, clientTs,
+    guestParticipantId ? "guest" : "host",
+    guestParticipantId || "",
+    Date.now() - PRESENCE_TTL_MS,
   ]));
+  if (result === "FORBIDDEN") return "FORBIDDEN";
   if (result === "STALE") return null;
   if (!result) throw new Error("Redis did not return a playback event ID.");
   return result;

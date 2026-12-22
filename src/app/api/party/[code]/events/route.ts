@@ -153,7 +153,10 @@ export async function POST(request: Request, context: RouteContext) {
         controllerId: controllerId || "host",
         ...(startAt ? { startAt } : {}),
       };
-      const eventId = await writePartyPlayback(code, state, clientTs);
+      const eventId = await writePartyPlayback(code, state, clientTs, hostAuthorized ? undefined : controllerId);
+      if (eventId === "FORBIDDEN") {
+        return NextResponse.json({ error: "Hosti nuk ka lejuar kontrollin e player-it për mysafirët." }, { status: 403 });
+      }
       if (!eventId) {
         return NextResponse.json({ error: "A newer playback command already changed the room. The latest state will be synchronized." }, { status: 409 });
       }
