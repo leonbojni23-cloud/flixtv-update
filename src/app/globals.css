@@ -9,7 +9,19 @@
 :root {
   --v3-gutter: 1.25rem;
   --v3-banner: 0px;
+  --flxtv-safe-area-top: 0px;
   color-scheme: dark;
+}
+
+/*
+ * Installed Home Screen apps can draw underneath the iOS status bar when
+ * black-translucent is enabled. Keep the normal browser layout unchanged,
+ * and reserve only the device-reported top safe area in standalone mode.
+ */
+@media (display-mode: standalone) {
+  :root {
+    --flxtv-safe-area-top: env(safe-area-inset-top, 0px);
+  }
 }
 
 @media (min-width: 768px) {
@@ -48,6 +60,8 @@ a {
 /* ------------------------------------------------------------------ */
 
 .v3-root {
+  box-sizing: border-box;
+  padding-top: var(--flxtv-safe-area-top, 0px);
   font-family: var(--font-inter), Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
   --v3-gutter: 1.25rem;
@@ -539,6 +553,10 @@ input[type="search"]::-webkit-search-cancel-button {
 
 
 /* The fixed top header stays fully transparent, including after the app scrolls. */
+.v3-root > header {
+  top: calc(var(--v3-banner, 0px) + var(--flxtv-safe-area-top, 0px));
+}
+
 .v3-root > header,
 .v3-root > header::before,
 .v3-root > header::after {
