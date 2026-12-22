@@ -47,7 +47,7 @@ export interface PartyStreamEvent {
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const ROOM_TTL = Math.max(3600, Math.min(604800, Number(process.env.PARTY_ROOM_TTL_SECONDS) || 86400));
-const PRESENCE_TTL_MS = 45_000;
+const PRESENCE_TTL_MS = 90_000;
 
 function roomKey(code: string) { return "flix:party:" + code; }
 function hostKey(code: string) { return "flix:party:" + code + ":host"; }
