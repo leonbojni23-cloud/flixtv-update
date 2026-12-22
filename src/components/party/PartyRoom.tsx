@@ -39,6 +39,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
 
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const cursorRef = useRef("0-0");
+  const presenceIdRef = useRef("");
   const activeRef = useRef(true);
   const isHostRef = useRef(false);
   const hostTokenRef = useRef("");
@@ -57,6 +58,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
   const [roomError, setRoomError] = useState("");
   const [connectionError, setConnectionError] = useState("");
   const [connected, setConnected] = useState(false);
+  const [participantsCount, setParticipantsCount] = useState(0);
 
   const [isHost, setIsHost] = useState(false);
   const [name, setName] = useState("");
@@ -181,6 +183,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
           playback?: PartyPlaybackState | null;
           latestEventId?: string;
           messages?: PartyChatMessage[];
+          participantsCount?: number;
         };
         if (!response.ok || !data.room) throw new Error(data.error || "Ky room nuk ekziston ose ka skaduar.");
 
@@ -201,6 +204,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
         setNameConfirmed(Boolean(storedName.trim()));
         setParty(data.room);
         setMessages(Array.isArray(data.messages) ? data.messages : []);
+        setParticipantsCount(Math.max(0, Number(data.participantsCount) || 0));
         cursorRef.current = data.latestEventId || "0-0";
         if (data.playback) pendingSyncRef.current = data.playback;
         setHydrated(true);
@@ -225,6 +229,16 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
         setMessages((current) => uniqueMessages(current, message));
       } else if (event.payload.kind === "sync" && !isHostRef.current) {
         applyRemoteSync(event.payload);
+      } else if (event.payload.kind === "presence") {
+        setParticipantsCount(Math.max(0, event.payload.count));
+        const actionText = event.payload.action === "join" ? "u bashkua në room." : "u largua nga room-i.";
+        setMessages((current) => uniqueMessages(current, {
+          id: event.id,
+          name: "FLIXTV",
+          text: event.payload.name + " " + actionText,
+          time: event.payload.time,
+          system: true,
+        }));
       }
     };
 
@@ -235,8 +249,11 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
             "/api/party/" + code + "/events?after=" + encodeURIComponent(cursorRef.current),
             { cache: "no-store" }
           );
-          const data = await response.json() as { error?: string; events?: PartyStreamEvent[] };
+          const data = await response.json() as { error?: string; events?: PartyStreamEvent[]; participantsCount?: number };
           if (!response.ok) throw new Error(data.error || "Room connection failed.");
+          if (typeof data.participantsCount === "number") {
+            setParticipantsCount(Math.max(0, data.participantsCount));
+          }
           const events = Array.isArray(data.events) ? data.events : [];
           for (const event of events) {
             if (!activeRef.current) return;
@@ -256,6 +273,61 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
     void poll();
     return () => { activeRef.current = false; };
   }, [code, hydrated, party, applyRemoteSync]);
+  
+  useEffect(() => {
+    if (!hydrated || !party || !nameConfirmed || !name.trim()) return;
+
+    const storageKey = "bf-party-presence:" + code;
+    let participantId = "";
+    try {
+      participantId = window.sessionStorage.getItem(storageKey) || "";
+      if (!participantId) {
+        participantId = window.crypto.randomUUID();
+        window.sessionStorage.setItem(storageKey, participantId);
+      }
+    } catch {
+      participantId = window.crypto.randomUUID();
+    }
+    presenceIdRef.current = participantId;
+
+    let active = true;
+    let heartbeatTimer: number | null = null;
+
+    const publishPresence = (action: "join" | "heartbeat" | "leave", keepalive = false) => {
+      void fetch("/api/party/" + code + "/events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: "presence", action, participantId, name }),
+        cache: "no-store",
+        ...(keepalive ? { keepalive: true } : {}),
+      }).then(async (response) => {
+        const data = await response.json() as { error?: string; participantsCount?: number };
+        if (!response.ok) throw new Error(data.error || "Presence update failed.");
+        if (action !== "leave" && active && typeof data.participantsCount === "number") {
+          setParticipantsCount(Math.max(0, data.participantsCount));
+        }
+      }).catch(() => {
+        if (action !== "leave" && active) {
+          setConnectionError("Lidhja me room-in u ndërpre. Po provojmë përsëri.");
+        }
+      });
+    };
+
+    const leaveRoom = () => {
+      if (!active) return;
+      active = false;
+      if (heartbeatTimer !== null) window.clearInterval(heartbeatTimer);
+      window.removeEventListener("pagehide", leaveRoom);
+      publishPresence("leave", true);
+    };
+
+    publishPresence("join");
+    heartbeatTimer = window.setInterval(() => publishPresence("heartbeat"), 20_000);
+    window.addEventListener("pagehide", leaveRoom);
+
+    return leaveRoom;
+  }, [code, hydrated, party, nameConfirmed, name]);
+
 
   useEffect(() => {
     const onPlayerMessage = (event: MessageEvent) => {
@@ -450,7 +522,8 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
                 autoFocus
                 required
                 data-testid="party-name-input"
-                className="h-12 w-full rounded-xl border border-white/10 bg-white/[0.05] px-4 text-sm text-white placeholder-white/30 outline-none transition focus:border-fuchsia-300/50 focus:bg-white/[0.08]"
+                style={{ fontSize: "16px" }}
+                className="h-12 w-full rounded-xl border border-white/10 bg-white/[0.05] px-4 text-base text-white placeholder-white/30 outline-none transition focus:border-fuchsia-300/50 focus:bg-white/[0.08]"
               />
             </label>
             {nameError ? <p role="alert" className="text-xs text-red-300">{nameError}</p> : null}
@@ -464,8 +537,8 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
   }
 
   return (
-    <div className="flex h-dvh w-full flex-col overflow-hidden bg-[#05060b] text-white lg:flex-row" data-testid="party-room">
-      <div className="relative flex min-h-0 flex-1 flex-col">
+    <div className="flex h-svh w-full flex-col overflow-hidden overscroll-none bg-[#05060b] text-white lg:flex-row" data-testid="party-room">
+      <div className="relative flex min-h-0 flex-none flex-col lg:flex-1">
         <header className="flex shrink-0 items-center justify-between gap-3 px-3 py-2 md:px-5">
           <div className="flex min-w-0 items-center gap-2.5">
             <Link href="/parties" aria-label="Leave party" title="Leave party" data-testid="party-leave" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/12 bg-white/[0.05] text-white transition hover:bg-white/12">
@@ -498,7 +571,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
           </div>
         </header>
 
-        <div className="relative mx-3 mb-2 min-h-[260px] flex-1 overflow-hidden rounded-2xl border border-white/[0.07] bg-black shadow-[0_20px_70px_rgba(0,0,0,0.55)] md:mx-5" data-testid="party-stage">
+        <div className="relative mx-2 mt-1 mb-2 aspect-video w-[calc(100%-1rem)] flex-none overflow-hidden rounded-2xl border border-white/[0.07] bg-black shadow-[0_20px_70px_rgba(0,0,0,0.55)] lg:mx-5 lg:mt-2 lg:aspect-auto lg:min-h-[260px] lg:flex-1" data-testid="party-stage">
           {party ? (
             <iframe
               ref={iframeRef}
@@ -525,11 +598,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
             </div>
           ) : null}
 
-          <div className="pointer-events-none absolute left-4 top-4 z-10 flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-black/60 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-white/80 backdrop-blur-xl">
-              <span className={cn("h-1.5 w-1.5 rounded-full", playing ? "bg-red-400" : "bg-white/40")} /> BingeAPI Watch Party
-            </span>
-          </div>
+
 
         </div>
 
@@ -540,10 +609,13 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
         </div>
       </div>
 
-      <aside className="flex h-[36vh] shrink-0 flex-col border-t border-white/[0.07] bg-[#080b12] lg:h-full lg:w-[360px] lg:border-l lg:border-t-0 xl:w-[400px]">
+      <aside className="flex min-h-0 flex-1 flex-col border-t border-white/[0.07] bg-[#080b12] lg:h-full lg:flex-none lg:w-[360px] lg:border-l lg:border-t-0 xl:w-[400px]">
         <div className="flex shrink-0 items-center justify-between px-4 pb-1 pt-3">
           <h2 className="flex items-center gap-2 text-sm font-semibold text-white"><MessageCircle className="h-4 w-4 text-fuchsia-300" aria-hidden="true" /> Live chat</h2>
-          <span className="text-[11px] text-white/35">{messages.length} messages</span>
+          <div className="flex items-center gap-3">
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-200/85" data-testid="party-participant-count"><Users className="h-3.5 w-3.5" aria-hidden="true" /> {participantsCount} në room</span>
+            <span className="text-[10px] text-white/30">{messages.length} mesazhe</span>
+          </div>
         </div>
 
         <div ref={chatListRef} className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-4 py-2" data-testid="party-chat-messages" aria-live="polite">
@@ -551,6 +623,16 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
             {isHost ? "Ti je host-i." : "Po ndjek playback-un e host-it."}
           </p>
           {messages.map((message) => {
+            if (message.system) {
+              return (
+                <div key={message.id} data-testid="party-system-message" className="flex justify-center px-2 py-1">
+                  <p className="rounded-full border border-white/[0.06] bg-white/[0.035] px-3 py-1.5 text-center text-[11px] text-white/45">
+                    {message.text}
+                    <span className="ml-2 text-[10px] text-white/25">{chatTime(message.time)}</span>
+                  </p>
+                </div>
+              );
+            }
             const own = message.name === name;
             return (
               <div key={message.id} data-testid="party-chat-message" className={cn("flex items-end gap-2", own ? "justify-end" : "justify-start")}>
@@ -568,7 +650,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
 
         <form onSubmit={(event) => void sendMessage(event)} className="shrink-0 border-t border-white/[0.06] p-3">
           <div className="flex items-center gap-2">
-            <input type="text" value={text} onChange={(event) => setText(event.target.value)} onKeyDown={onChatKeyDown} placeholder="Shkruaj një mesazh…" maxLength={400} autoComplete="off" aria-label="Chat message" data-testid="party-chat-input" className="h-11 min-w-0 flex-1 rounded-full border border-white/10 bg-white/[0.06] px-4 text-sm text-white placeholder-white/30 outline-none transition focus:border-fuchsia-300/50 focus:bg-white/[0.08]" />
+            <input type="text" value={text} onChange={(event) => setText(event.target.value)} onKeyDown={onChatKeyDown} placeholder="Shkruaj një mesazh…" maxLength={400} autoComplete="off" aria-label="Chat message" data-testid="party-chat-input" style={{ fontSize: "16px" }} className="h-11 min-w-0 flex-1 touch-manipulation rounded-full border border-white/10 bg-white/[0.06] px-4 text-base text-white placeholder-white/30 outline-none transition focus:border-fuchsia-300/50 focus:bg-white/[0.08]" />
             <button type="submit" data-testid="party-chat-send" aria-label="Send message" disabled={!text.trim() || sending} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-amber-400 text-black transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-40">
               {sending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Send className="h-4 w-4" aria-hidden="true" />}
             </button>
