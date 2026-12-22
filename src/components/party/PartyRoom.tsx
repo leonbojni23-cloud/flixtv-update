@@ -188,7 +188,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
         let storedName = "";
         try {
           token = window.localStorage.getItem(PARTY_HOST_TOKEN_KEY_PREFIX + code) || "";
-          storedName = window.localStorage.getItem(PARTY_NAME_KEY) || "";
+          storedName = window.localStorage.getItem(PARTY_NAME_KEY + ":" + code) || "";
         } catch {
           /* local storage may be disabled */
         }
@@ -393,6 +393,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
     }
     try {
       window.localStorage.setItem(PARTY_NAME_KEY, selectedName);
+      window.localStorage.setItem(PARTY_NAME_KEY + ":" + code, selectedName);
     } catch {
       setNameError("Shfletuesi nuk lejoi ruajtjen e emrit. Aktivizo local storage dhe provo përsëri.");
       return;
