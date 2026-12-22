@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import {
-  ArrowLeft, Check, Crown, Link2, Loader2, Lock, MessageCircle, Radio, RotateCcw,
+  ArrowLeft, Bell, BellRing, Check, Crown, Link2, Loader2, Lock, MessageCircle, Radio, RotateCcw,
   Send, TriangleAlert, Unlock, Users, X,
 } from "lucide-react";
 import { useSettings, useUi } from "@/components/AppProviders";
@@ -36,6 +36,14 @@ function compareStreamIds(left: string, right: string): number {
 function uniqueMessages(current: PartyChatMessage[], incoming: PartyChatMessage): PartyChatMessage[] {
   if (current.some((message) => message.id === incoming.id)) return current;
   return [...current, incoming].slice(-120);
+}
+
+function decodeApplicationServerKey(value: string): Uint8Array {
+  const base64 = value.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(value.length / 4) * 4, "=");
+  const binary = window.atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+  return bytes;
 }
 
 export function PartyRoom({ code: rawCode }: { code: string }) {
@@ -79,6 +87,9 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
   const [connectionError, setConnectionError] = useState("");
   const [connected, setConnected] = useState(false);
   const [participantsCount, setParticipantsCount] = useState(0);
+  const [presenceReady, setPresenceReady] = useState(false);
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
   const [guestControl, setGuestControl] = useState(false);
   const [permissionBusy, setPermissionBusy] = useState(false);
 
@@ -560,6 +571,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
         if (!response.ok) throw new Error(data.error || "Presence update failed.");
         if (action === "join") {
           presenceReadyRef.current = true;
+          setPresenceReady(true);
           if (isHostRef.current && activeControllerRef.current === "host:" + code) {
             activeControllerRef.current = participantId;
             if (playingRef.current) void sendPlayback(false, timeRef.current);
@@ -594,6 +606,43 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
     return leaveRoom;
   }, [code, hydrated, party, nameConfirmed, name, sendPlayback]);
 
+  useEffect(() => {
+    if (!presenceReady || !nameConfirmed || !presenceIdRef.current) return;
+    let cancelled = false;
+    try {
+      if (window.localStorage.getItem("bf-party-push:" + code) !== "1") return;
+    } catch {
+      return;
+    }
+    if (
+      !("serviceWorker" in navigator) ||
+      !("PushManager" in window) ||
+      typeof Notification === "undefined" ||
+      Notification.permission !== "granted"
+    ) return;
+
+    void (async () => {
+      const registration = await navigator.serviceWorker.ready;
+      const subscription = await registration.pushManager.getSubscription();
+      if (!subscription || cancelled) return;
+      const response = await fetch("/api/party/" + code + "/push", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          participantId: presenceIdRef.current,
+          name,
+          subscription: subscription.toJSON(),
+        }),
+        cache: "no-store",
+      });
+      if (!response.ok) throw new Error("Push subscription refresh failed.");
+      if (!cancelled) setPushEnabled(true);
+    })().catch((error) => {
+      console.warn("[Party] Could not refresh push subscription:", error);
+    });
+
+    return () => { cancelled = true; };
+  }, [code, name, nameConfirmed, presenceReady]);
 
   useEffect(() => {
     const onPlayerMessage = (event: MessageEvent) => {
@@ -760,6 +809,10 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
       return;
     }
 
+    // iOS native video fullscreen replaces the page layer. Keep the message
+    // queued until the user returns to the room instead of timing it out unseen.
+    if (playerFullscreen) return;
+
     if (element && typeof element.showPopover === "function" && !element.matches(":popover-open")) {
       try { element.showPopover(); } catch { /* CSS fallback keeps the notice visible */ }
     }
@@ -803,6 +856,77 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
     }
   };
 
+  const enableChatNotifications = async () => {
+    if (pushBusy || pushEnabled) return;
+    if (!presenceReady || !presenceIdRef.current) {
+      toast("Prit derisa të lidhet room-i, pastaj aktivizo njoftimet.", "error");
+      return;
+    }
+    if (
+      !window.isSecureContext ||
+      !("serviceWorker" in navigator) ||
+      !("PushManager" in window) ||
+      typeof Notification === "undefined"
+    ) {
+      toast(
+        "Në iPhone, shtoje FLIXTV në Home Screen dhe hape si aplikacion. Web Push kërkon iOS 16.4 ose më të ri.",
+        "error"
+      );
+      return;
+    }
+    if (Notification.permission === "denied") {
+      toast("Njoftimet janë bllokuar nga iOS. Aktivizoji te Settings → Notifications → FLIXTV.", "error");
+      return;
+    }
+
+    setPushBusy(true);
+    try {
+      // Request permission directly from this tap, as required by Safari.
+      const permissionPromise = Notification.permission === "default"
+        ? Notification.requestPermission()
+        : Promise.resolve(Notification.permission);
+      const permission = await permissionPromise;
+      if (permission !== "granted") {
+        throw new Error("Leja për njoftimet nuk u dha.");
+      }
+
+      const keyResponse = await fetch("/api/party/" + code + "/push", { cache: "no-store" });
+      const keyData = await keyResponse.json() as { enabled?: boolean; publicKey?: string | null; error?: string };
+      if (!keyResponse.ok || !keyData.enabled || !keyData.publicKey) {
+        throw new Error(keyData.error || "Njoftimet push nuk janë konfiguruar në server.");
+      }
+
+      const registration = await navigator.serviceWorker.ready;
+      let subscription = await registration.pushManager.getSubscription();
+      if (!subscription) {
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: decodeApplicationServerKey(keyData.publicKey),
+        });
+      }
+
+      const saveResponse = await fetch("/api/party/" + code + "/push", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          participantId: presenceIdRef.current,
+          name,
+          subscription: subscription.toJSON(),
+        }),
+        cache: "no-store",
+      });
+      const saveData = await saveResponse.json() as { error?: string };
+      if (!saveResponse.ok) throw new Error(saveData.error || "Njoftimet nuk u ruajtën.");
+      setPushEnabled(true);
+      try { window.localStorage.setItem("bf-party-push:" + code, "1"); } catch { /* optional preference */ }
+      toast("Njoftimet e mesazheve u aktivizuan për këtë room.", "success");
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Njoftimet nuk mund të aktivizohen.", "error");
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
   const sendMessage = async (event?: FormEvent) => {
     event?.preventDefault();
     const messageText = text.trim().slice(0, 400);
@@ -812,7 +936,12 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
       const response = await fetch("/api/party/" + code + "/events", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind: "chat", name: name.trim() || "Guest", text: messageText }),
+        body: JSON.stringify({
+          kind: "chat",
+          name: name.trim() || "Guest",
+          text: messageText,
+          participantId: presenceIdRef.current,
+        }),
       });
       const data = await response.json() as { error?: string; message?: PartyChatMessage };
       if (!response.ok || !data.message) throw new Error(data.error || "Mesazhi nuk u dërgua.");
@@ -970,6 +1099,20 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
                 <span className="hidden sm:inline">{guestControl ? "Blloko kontrollin" : "Lejo kontrollin"}</span>
               </button>
             ) : null}
+            <button
+              type="button"
+              onClick={() => void enableChatNotifications()}
+              disabled={pushBusy || pushEnabled || !presenceReady}
+              aria-label={pushEnabled ? "Njoftimet e chat-it janë aktive" : "Aktivizo njoftimet e chat-it"}
+              title={pushEnabled
+                ? "Njoftimet e chat-it janë aktive edhe në native player."
+                : "Aktivizo njoftimet e sistemit për mesazhet e Watch Party."}
+              data-testid="party-enable-notifications"
+              className="flex h-10 items-center gap-2 rounded-full border border-white/12 bg-white/[0.05] px-3 text-xs font-semibold text-white/85 transition hover:bg-white/12 disabled:cursor-default disabled:opacity-65"
+            >
+              {pushBusy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : pushEnabled ? <BellRing className="h-4 w-4 text-emerald-300" aria-hidden="true" /> : <Bell className="h-4 w-4" aria-hidden="true" />}
+              <span className="hidden sm:inline">{pushEnabled ? "Njoftimet aktive" : "Aktivizo njoftimet"}</span>
+            </button>
             <button type="button" onClick={copyInvite} data-testid="party-copy-invite" className="flex h-10 items-center gap-2 rounded-full border border-white/12 bg-white/[0.05] px-3.5 text-xs font-semibold text-white/85 transition hover:bg-white/12 hover:text-white">
               {copied ? <Check className="h-4 w-4 text-emerald-300" aria-hidden="true" /> : <Link2 className="h-4 w-4" aria-hidden="true" />}
               <span className="hidden sm:inline">{copied ? "Copied!" : "Copy invite"}</span>
