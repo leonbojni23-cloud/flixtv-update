@@ -9,6 +9,7 @@ export interface PartyRecord {
   id?: number | null;
   poster_path?: string | null;
   createdAt: string;
+  guestControl?: boolean;
 }
 
 /** A chat / system message sent inside a party room. */
@@ -25,6 +26,7 @@ export interface PartyPlaybackState {
   time: number;
   ts: number;
   by: string;
+  controllerId?: string;
 }
 
 export interface PartyStreamEvent {
@@ -32,6 +34,7 @@ export interface PartyStreamEvent {
   payload:
     | { kind: "chat"; message: PartyChatMessage }
     | { kind: "presence"; action: "join" | "leave"; participantId: string; name: string; count: number; time: number }
+    | { kind: "permission"; allowGuestsControl: boolean; by: string; time: number }
     | ({ kind: "sync" } & PartyPlaybackState);
 }
 
