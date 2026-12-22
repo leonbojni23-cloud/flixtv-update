@@ -1059,7 +1059,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
       <div className="relative flex min-h-0 flex-none flex-col lg:flex-1">
         <header
           className="flex shrink-0 items-center justify-between gap-3 px-3 py-2 md:px-5"
-          style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 0.5rem)" }}
+          style={{ paddingTop: "calc(var(--flxtv-safe-area-top, 0px) + 0.5rem)" }}
         >
           <div className="flex min-w-0 items-center gap-2.5">
             <Link href="/parties" aria-label="Leave party" title="Leave party" data-testid="party-leave" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/12 bg-white/[0.05] text-white transition hover:bg-white/12">
