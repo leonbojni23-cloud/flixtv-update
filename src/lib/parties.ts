@@ -31,6 +31,8 @@ export interface PartyPlaybackState {
   syncId?: string;
   /** Absolute server timestamp for a coordinated playback start. */
   startAt?: number;
+  /** Server-side ordering timestamp for the latest accepted playback command. */
+  updatedAt?: number;
 }
 
 export interface PartyStreamEvent {

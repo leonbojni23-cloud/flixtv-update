@@ -141,6 +141,7 @@ export async function POST(request: Request, context: RouteContext) {
         // Project the initiating player's current position to the common start instant.
         time: Math.min(Math.min(time, 24 * 60 * 60) + (startAt ? (startAt - serverNow) / 1000 : 0), 24 * 60 * 60),
         ts: startAt ?? serverNow,
+        updatedAt: serverNow,
         by: hostAuthorized ? room.host : (typeof body.name === "string" ? body.name.slice(0, 24) : "Guest"),
         controllerId: controllerId || "host",
         ...(startAt ? { startAt } : {}),
@@ -148,7 +149,7 @@ export async function POST(request: Request, context: RouteContext) {
       const clientTs = Number(body.clientTs);
       const eventId = await writePartyPlayback(code, state, Number.isFinite(clientTs) ? clientTs : Date.now());
       if (!eventId) {
-        return NextResponse.json({ error: "Playback was paused to synchronize a participant who just joined." }, { status: 409 });
+        return NextResponse.json({ error: "A newer playback command already changed the room. The latest state will be synchronized." }, { status: 409 });
       }
       return NextResponse.json({ eventId, state }, { status: 201 });
     }

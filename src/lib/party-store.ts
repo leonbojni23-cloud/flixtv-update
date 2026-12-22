@@ -21,6 +21,8 @@ export interface PartyPlaybackState {
   controllerId?: string;
   syncId?: string;
   startAt?: number;
+  /** Server-side ordering timestamp for rejecting late playback writes. */
+  updatedAt?: number;
 }
 
 export interface PartyChatMessage {
@@ -120,7 +122,8 @@ export async function createPartyRoom(input: {
     const hostToken = randomBytes(32).toString("base64url");
     const created = await redisCommand(["SET", roomKey(code), JSON.stringify(room), "EX", ROOM_TTL, "NX"]);
     if (created !== "OK") continue;
-    const state: PartyPlaybackState = { paused: true, time: 0, ts: Date.now(), by: room.host, controllerId: "" };
+    const now = Date.now();
+    const state: PartyPlaybackState = { paused: true, time: 0, ts: now, updatedAt: now, by: room.host, controllerId: "" };
     await redisCommand(["SET", hostKey(code), hostToken, "EX", ROOM_TTL]);
     await redisCommand(["SET", stateKey(code), JSON.stringify(state), "EX", ROOM_TTL]);
     await appendPartyEvent(code, { kind: "sync", ...state });
@@ -329,6 +332,7 @@ export async function pausePartyForJoin(code: string): Promise<string> {
       state.ts = nowMs
     end
     state.by = "FLIXTV"
+    state.updatedAt = nowMs
     if not state.controllerId or state.controllerId == "" then state.controllerId = "system:join" end
     state.syncId = ARGV[3]
     state.startAt = startAt
@@ -340,7 +344,8 @@ export async function pausePartyForJoin(code: string): Promise<string> {
       ts = state.ts,
       by = state.by,
       controllerId = state.controllerId,
-      syncId = ARGV[3]
+      syncId = ARGV[3],
+      updatedAt = nowMs
     }
     if startAt then event.startAt = startAt end
     local eventId = redis.call("XADD", KEYS[2], "*", "payload", cjson.encode(event))
@@ -367,7 +372,10 @@ export async function writePartyPlayback(
     local currentRaw = redis.call("GET", KEYS[1])
     if currentRaw then
       local current = cjson.decode(currentRaw)
-      if current.syncId and tonumber(ARGV[5]) <= (tonumber(current.ts) or 0) then
+      local currentUpdatedAt = tonumber(current.updatedAt) or tonumber(current.ts) or 0
+      -- Reject late-arriving updates from an older controller timeline.
+      -- Use updatedAt rather than ts because ts may intentionally be in the future (startAt).
+      if tonumber(ARGV[5]) < currentUpdatedAt then
         return "STALE"
       end
     end
