@@ -16,6 +16,12 @@ const RECORD_SIZE = 4096;
 
 let cachedPrivateKey: ReturnType<typeof createPrivateKey> | null = null;
 
+function toArrayBuffer(value: Buffer): ArrayBuffer {
+  const result = new Uint8Array(new ArrayBuffer(value.byteLength));
+  result.set(value);
+  return result.buffer;
+}
+
 function toBase64Url(value: Buffer | Uint8Array): string {
   return Buffer.from(value).toString("base64url");
 }
@@ -146,7 +152,7 @@ export async function sendWebPush(
       TTL: String(PUSH_TTL_SECONDS),
       Urgency: "high",
     },
-    body: encryptPayload(subscription, JSON.stringify(payload)),
+    body: toArrayBuffer(encryptPayload(subscription, JSON.stringify(payload))),
     signal: AbortSignal.timeout(PUSH_TIMEOUT_MS),
     cache: "no-store",
   });
