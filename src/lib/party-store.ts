@@ -189,7 +189,7 @@ export async function updatePartyPresence(
   participantId: string,
   name: string,
   action: "join" | "heartbeat" | "leave"
-): Promise<{ count: number }> {
+): Promise<{ count: number; joined: boolean }> {
   const normalized = normalizeRoomCode(code);
   if (normalized.length !== 6) throw new Error("Invalid room code.");
 
@@ -213,9 +213,9 @@ export async function updatePartyPresence(
         count,
         time: Date.now(),
       });
-      return { count };
+      return { count, joined: false };
     }
-    return { count: Number(await redisCommand(["ZCARD", key])) || 0 };
+    return { count: Number(await redisCommand(["ZCARD", key])) || 0, joined: false };
   }
 
   const now = Date.now();
@@ -237,7 +237,7 @@ export async function updatePartyPresence(
       time: now,
     });
   }
-  return { count };
+  return { count, joined: previous === null };
 }
 
 export async function getPartyRoom(code: string): Promise<{
@@ -300,18 +300,68 @@ export async function appendPartyEvent(code: string, payload: PartyEvent): Promi
   return eventId;
 }
 
-export async function writePartyPlayback(code: string, state: PartyPlaybackState): Promise<string> {
+export async function pausePartyForJoin(code: string): Promise<string> {
   const normalized = normalizeRoomCode(code);
-  const script = `\n    redis.call("SET", KEYS[1], ARGV[1], "EX", ARGV[3])\n    local eventId = redis.call("XADD", KEYS[2], "*", "payload", ARGV[2])\n    redis.call("XTRIM", KEYS[2], "MAXLEN", "~", ARGV[4])\n    for index = 2, #KEYS do redis.call("EXPIRE", KEYS[index], ARGV[3]) end\n    return eventId\n  `;
+  const script = `
+    local raw = redis.call("GET", KEYS[1])
+    if not raw then return redis.error_reply("PARTY_STATE_MISSING") end
+    local state = cjson.decode(raw)
+    local clock = redis.call("TIME")
+    local nowMs = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
+    local currentTime = tonumber(state.time) or 0
+    if not state.paused then
+      local lastTs = tonumber(state.ts) or nowMs
+      currentTime = currentTime + math.max(0, nowMs - lastTs) / 1000
+    end
+    state.paused = true
+    state.time = currentTime
+    state.ts = nowMs
+    state.by = "FLIXTV"
+    state.controllerId = "system:join"
+    redis.call("SET", KEYS[1], cjson.encode(state), "EX", ARGV[1])
+    local eventId = redis.call("XADD", KEYS[2], "*", "payload", cjson.encode({kind="sync", paused=true, time=currentTime, ts=nowMs, by="FLIXTV", controllerId="system:join"}))
+    redis.call("XTRIM", KEYS[2], "MAXLEN", "~", ARGV[2])
+    for index = 2, #KEYS do redis.call("EXPIRE", KEYS[index], ARGV[1]) end
+    return eventId
+  `;
   const eventId = stringValue(await redisCommand([
     "EVAL", script, 6,
     stateKey(normalized), eventsKey(normalized), roomKey(normalized), hostKey(normalized), presenceKey(normalized), presenceNamesKey(normalized),
-    JSON.stringify(state), JSON.stringify({ kind: "sync", ...state }), ROOM_TTL, 500,
+    ROOM_TTL, 500,
   ]));
-  if (!eventId) throw new Error("Redis did not return a playback event ID.");
+  if (!eventId) throw new Error("Redis did not return a room-join pause event ID.");
   return eventId;
 }
 
+export async function writePartyPlayback(
+  code: string,
+  state: PartyPlaybackState,
+  clientTs = Date.now()
+): Promise<string | null> {
+  const normalized = normalizeRoomCode(code);
+  const script = `
+    local currentRaw = redis.call("GET", KEYS[1])
+    if currentRaw then
+      local current = cjson.decode(currentRaw)
+      if current.controllerId == "system:join" and tonumber(ARGV[5]) <= (tonumber(current.ts) or 0) then
+        return "STALE"
+      end
+    end
+    redis.call("SET", KEYS[1], ARGV[1], "EX", ARGV[3])
+    local eventId = redis.call("XADD", KEYS[2], "*", "payload", ARGV[2])
+    redis.call("XTRIM", KEYS[2], "MAXLEN", "~", ARGV[4])
+    for index = 2, #KEYS do redis.call("EXPIRE", KEYS[index], ARGV[3]) end
+    return eventId
+  `;
+  const result = stringValue(await redisCommand([
+    "EVAL", script, 6,
+    stateKey(normalized), eventsKey(normalized), roomKey(normalized), hostKey(normalized), presenceKey(normalized), presenceNamesKey(normalized),
+    JSON.stringify(state), JSON.stringify({ kind: "sync", ...state }), ROOM_TTL, 500, clientTs,
+  ]));
+  if (result === "STALE") return null;
+  if (!result) throw new Error("Redis did not return a playback event ID.");
+  return result;
+}
 export async function readPartyEvents(code: string, after: string): Promise<PartyStreamEvent[]> {
   const result = await redisCommand(
     ["XREAD", "BLOCK", "8000", "COUNT", "100", "STREAMS", eventsKey(normalizeRoomCode(code)), after],
