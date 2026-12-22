@@ -4,10 +4,12 @@ import {
   getPartyHostToken,
   getPartyPresenceCount,
   getPartyRoom,
+  isPartyParticipantActive,
   hostTokenMatches,
   makePartyChatMessage,
   normalizeRoomCode,
   readPartyEvents,
+  setPartyGuestControl,
   updatePartyPresence,
   writePartyPlayback,
   type PartyPlaybackState,
@@ -58,6 +60,8 @@ export async function POST(request: Request, context: RouteContext) {
       time?: unknown;
       action?: unknown;
       participantId?: unknown;
+      controllerId?: unknown;
+      allowGuestsControl?: unknown;
     };
 
     if (body.kind === "presence") {
@@ -94,11 +98,31 @@ export async function POST(request: Request, context: RouteContext) {
       return NextResponse.json({ eventId, message }, { status: 201 });
     }
 
-    if (body.kind === "sync") {
+    if (body.kind === "permission") {
       const suppliedToken = request.headers.get("x-party-host-token") || "";
       const expectedToken = await getPartyHostToken(code);
       if (!expectedToken || !hostTokenMatches(suppliedToken, expectedToken)) {
-        return NextResponse.json({ error: "Only the room host can control playback." }, { status: 403 });
+        return NextResponse.json({ error: "Only the room host can change guest controls." }, { status: 403 });
+      }
+      if (typeof body.allowGuestsControl !== "boolean") {
+        return NextResponse.json({ error: "Guest control permission must be true or false." }, { status: 400 });
+      }
+      await setPartyGuestControl(code, body.allowGuestsControl, room.host);
+      return NextResponse.json({ guestControl: body.allowGuestsControl }, { status: 200, headers: { "Cache-Control": "no-store, max-age=0" } });
+    }
+
+    if (body.kind === "sync") {
+      const suppliedToken = request.headers.get("x-party-host-token") || "";
+      const expectedToken = await getPartyHostToken(code);
+      const hostAuthorized = Boolean(expectedToken && hostTokenMatches(suppliedToken, expectedToken));
+      const controllerId = typeof body.controllerId === "string" ? body.controllerId : "";
+      if (!hostAuthorized) {
+        if (room.guestControl === false) {
+          return NextResponse.json({ error: "Hosti ka bllokuar kontrollin e videos për mysafirët." }, { status: 403 });
+        }
+        if (!await isPartyParticipantActive(code, controllerId)) {
+          return NextResponse.json({ error: "Only active room participants can control playback." }, { status: 403 });
+        }
       }
       const time = Number(body.time);
       if (!Number.isFinite(time) || time < 0) {
@@ -108,7 +132,8 @@ export async function POST(request: Request, context: RouteContext) {
         paused: Boolean(body.paused),
         time: Math.min(time, 24 * 60 * 60),
         ts: Date.now(),
-        by: room.host,
+        by: hostAuthorized ? room.host : (typeof body.name === "string" ? body.name.slice(0, 24) : "Guest"),
+        controllerId: controllerId || "host",
       };
       const eventId = await writePartyPlayback(code, state);
       return NextResponse.json({ eventId, state }, { status: 201 });
