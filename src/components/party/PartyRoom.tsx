@@ -40,6 +40,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const cursorRef = useRef("0-0");
   const presenceIdRef = useRef("");
+  const presenceReadyRef = useRef(false);
   const serverClockOffsetRef = useRef(0);
   const currentPlaybackRef = useRef<PartyPlaybackState | null>(null);
   const activeControllerRef = useRef("");
@@ -129,7 +130,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
   }, []);
 
   const sendPlayback = useCallback(async (paused: boolean, time: number) => {
-    if (!canControlRef.current) return;
+    if (!canControlRef.current || (!isHostRef.current && !presenceReadyRef.current)) return;
     const controllerId = presenceIdRef.current || (isHostRef.current ? "host:" + code : "");
     if (!controllerId) return;
 
@@ -163,7 +164,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
         });
         const data = await response.json() as { error?: string; state?: PartyPlaybackState };
         if (!response.ok || !data.state) {
-          if (!isHostRef.current && response.status === 403) {
+          if (!isHostRef.current && response.status === 403 && (data.error || "").includes("bllokuar")) {
             setGuestControl(false);
             activeControllerRef.current = currentPlaybackRef.current?.controllerId || "";
           }
@@ -387,6 +388,11 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
       }).then(async (response) => {
         const data = await response.json() as { error?: string; participantsCount?: number };
         if (!response.ok) throw new Error(data.error || "Presence update failed.");
+        if (action === "join") {
+          presenceReadyRef.current = true;
+          if (canControlRef.current && playingRef.current) void sendPlayback(false, timeRef.current);
+        }
+        if (action === "leave") presenceReadyRef.current = false;
         if (action !== "leave" && active && typeof data.participantsCount === "number") {
           setParticipantsCount(Math.max(0, data.participantsCount));
         }
@@ -400,6 +406,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
     const leaveRoom = () => {
       if (!active) return;
       active = false;
+      presenceReadyRef.current = false;
       if (heartbeatTimer !== null) window.clearInterval(heartbeatTimer);
       window.removeEventListener("pagehide", leaveRoom);
       publishPresence("leave", true);
@@ -410,7 +417,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
     window.addEventListener("pagehide", leaveRoom);
 
     return leaveRoom;
-  }, [code, hydrated, party, nameConfirmed, name]);
+  }, [code, hydrated, party, nameConfirmed, name, sendPlayback]);
 
 
   useEffect(() => {
@@ -473,7 +480,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
           readyRef.current = true;
           const myControllerId = presenceIdRef.current;
           const ownsPlayback = Boolean(myControllerId && activeControllerRef.current === myControllerId);
-          if (ownsPlayback && canControlRef.current && playing && performance.now() - lastSyncSentRef.current >= 900) {
+          if (ownsPlayback && canControlRef.current && playingRef.current && performance.now() - lastSyncSentRef.current >= 900) {
             void sendPlayback(false, numericInfo);
           } else if (!ownsPlayback && currentPlaybackRef.current && performance.now() - lastDriftFixRef.current >= 900) {
             applyRemoteSync(currentPlaybackRef.current);
@@ -490,7 +497,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
           timeRef.current = numericInfo;
           if (Date.now() < suppressPlayerEventsUntilRef.current) return;
           if (canControlRef.current) {
-            void sendPlayback(playing ? false : true, numericInfo);
+            void sendPlayback(playingRef.current ? false : true, numericInfo);
           } else if (currentPlaybackRef.current) {
             applyRemoteSync(currentPlaybackRef.current);
           }
@@ -781,7 +788,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
 
         {connectionError ? <p role="status" className="mx-5 pb-2 text-xs text-amber-200/80">{connectionError}</p> : null}
         <div className="hidden shrink-0 items-center justify-between gap-3 px-5 pb-3 text-[11px] text-white/35 md:flex">
-          <span>{isHost ? "You are the playback host." : "Playback follows the room host."}</span>
+          <span>{isHost ? "You are the playback host." : "Playback is shared with the room."}</span>
           <span className="text-right">Playback commands and chat are shared between devices.</span>
         </div>
       </div>
