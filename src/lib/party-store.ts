@@ -159,7 +159,7 @@ async function pruneExpiredPartyPresence(code: string, now = Date.now()): Promis
 export async function getPartyPresenceCount(code: string): Promise<number> {
   const normalized = normalizeRoomCode(code);
   if (normalized.length !== 6) return 0;
-  return pruneExpiredPartyPresence(normalized);
+  return Number(await redisCommand(["ZCOUNT", presenceKey(normalized), "(" + String(Date.now() - PRESENCE_TTL_MS), "+inf"])) || 0;
 }
 
 export async function isPartyParticipantActive(code: string, participantId: string): Promise<boolean> {
