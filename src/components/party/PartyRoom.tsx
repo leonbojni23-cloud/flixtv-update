@@ -469,7 +469,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
       if (event.payload.kind === "chat") {
         const message = event.payload.message;
         setMessages((current) => uniqueMessages(current, message));
-        if (!message.system && message.name !== name) setIncomingNotification(message);
+        if (!message.system && message.name !== name && !pushEnabled) setIncomingNotification(message);
       } else if (event.payload.kind === "sync") {
         applyRemoteSync(event.payload);
       } else if (event.payload.kind === "permission") {
@@ -538,7 +538,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
       pollActive = false;
       pollController?.abort();
     };
-  }, [code, hydrated, party, nameConfirmed, applyRemoteSync, name, sendPlayback]);
+  }, [code, hydrated, party, nameConfirmed, applyRemoteSync, name, sendPlayback, pushEnabled]);
   
   useEffect(() => {
     if (!hydrated || !party || !nameConfirmed || !name.trim()) return;
@@ -918,6 +918,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
       const saveData = await saveResponse.json() as { error?: string };
       if (!saveResponse.ok) throw new Error(saveData.error || "Njoftimet nuk u ruajtën.");
       setPushEnabled(true);
+      setIncomingNotification(null);
       try { window.localStorage.setItem("bf-party-push:" + code, "1"); } catch { /* optional preference */ }
       toast("Njoftimet e mesazheve u aktivizuan për këtë room.", "success");
     } catch (error) {
