@@ -10,6 +10,7 @@ export interface PartyRoomRecord {
   id: number;
   poster_path: string | null;
   createdAt: string;
+  guestControl?: boolean;
 }
 
 export interface PartyPlaybackState {
@@ -17,6 +18,7 @@ export interface PartyPlaybackState {
   time: number;
   ts: number;
   by: string;
+  controllerId?: string;
 }
 
 export interface PartyChatMessage {
@@ -38,6 +40,7 @@ export interface PartyPresenceEvent {
 export type PartyEvent =
   | { kind: "chat"; message: PartyChatMessage }
   | { kind: "presence" } & PartyPresenceEvent
+  | { kind: "permission"; allowGuestsControl: boolean; by: string; time: number }
   | ({ kind: "sync" } & PartyPlaybackState);
 
 export interface PartyStreamEvent {
@@ -71,7 +74,7 @@ function streamEntryToEvent(row: unknown): PartyStreamEvent | null {
   for (let index = 0; index + 1 < fields.length; index += 2) {
     if (fields[index] === "payload") {
       const payload = parseJson<PartyEvent>(fields[index + 1]);
-      if (payload && (payload.kind === "chat" || payload.kind === "sync" || payload.kind === "presence")) {
+      if (payload && (payload.kind === "chat" || payload.kind === "sync" || payload.kind === "presence" || payload.kind === "permission")) {
         return { id: row[0], payload };
       }
     }
@@ -104,11 +107,12 @@ export async function createPartyRoom(input: {
       id: input.id,
       poster_path: input.poster_path,
       createdAt: new Date().toISOString(),
+      guestControl: true,
     };
     const hostToken = randomBytes(32).toString("base64url");
     const created = await redisCommand(["SET", roomKey(code), JSON.stringify(room), "EX", ROOM_TTL, "NX"]);
     if (created !== "OK") continue;
-    const state: PartyPlaybackState = { paused: true, time: 0, ts: Date.now(), by: room.host };
+    const state: PartyPlaybackState = { paused: true, time: 0, ts: Date.now(), by: room.host, controllerId: "" };
     await redisCommand(["SET", hostKey(code), hostToken, "EX", ROOM_TTL]);
     await redisCommand(["SET", stateKey(code), JSON.stringify(state), "EX", ROOM_TTL]);
     await appendPartyEvent(code, { kind: "sync", ...state });
@@ -150,6 +154,29 @@ export async function getPartyPresenceCount(code: string): Promise<number> {
   const normalized = normalizeRoomCode(code);
   if (normalized.length !== 6) return 0;
   return pruneExpiredPartyPresence(normalized);
+}
+
+export async function isPartyParticipantActive(code: string, participantId: string): Promise<boolean> {
+  const normalized = normalizeRoomCode(code);
+  if (normalized.length !== 6 || !/^[A-Za-z0-9_-]{16,80}$/.test(participantId)) return false;
+  await pruneExpiredPartyPresence(normalized);
+  const score = await redisCommand(["ZSCORE", presenceKey(normalized), participantId]);
+  return score !== null;
+}
+
+export async function setPartyGuestControl(code: string, allowed: boolean, by: string): Promise<void> {
+  const normalized = normalizeRoomCode(code);
+  const raw = await redisCommand(["GET", roomKey(normalized)]);
+  const room = parseJson<PartyRoomRecord>(raw);
+  if (!room) throw new Error("Room not found or expired.");
+  room.guestControl = allowed;
+  await redisCommand(["SET", roomKey(normalized), JSON.stringify(room), "EX", ROOM_TTL]);
+  await appendPartyEvent(normalized, {
+    kind: "permission",
+    allowGuestsControl: allowed,
+    by: by.trim().slice(0, 24) || "Host",
+    time: Date.now(),
+  });
 }
 
 export async function updatePartyPresence(
@@ -258,26 +285,26 @@ export async function getPartyHostToken(code: string): Promise<string | null> {
 
 export async function appendPartyEvent(code: string, payload: PartyEvent): Promise<string> {
   const normalized = normalizeRoomCode(code);
+  const script = `\n    local eventId = redis.call("XADD", KEYS[1], "*", "payload", ARGV[1])\n    redis.call("XTRIM", KEYS[1], "MAXLEN", "~", ARGV[2])\n    for index = 2, #KEYS do redis.call("EXPIRE", KEYS[index], ARGV[3]) end\n    return eventId\n  `;
   const eventId = stringValue(await redisCommand([
-    "XADD", eventsKey(normalized), "*", "payload", JSON.stringify(payload),
+    "EVAL", script, 6,
+    eventsKey(normalized), roomKey(normalized), hostKey(normalized), stateKey(normalized), presenceKey(normalized), presenceNamesKey(normalized),
+    JSON.stringify(payload), 500, ROOM_TTL,
   ]));
   if (!eventId) throw new Error("Redis did not return a party event ID.");
-  await redisCommand(["XTRIM", eventsKey(normalized), "MAXLEN", "~", "500"]);
-  await Promise.all([
-    redisCommand(["EXPIRE", roomKey(normalized), ROOM_TTL]),
-    redisCommand(["EXPIRE", hostKey(normalized), ROOM_TTL]),
-    redisCommand(["EXPIRE", stateKey(normalized), ROOM_TTL]),
-    redisCommand(["EXPIRE", eventsKey(normalized), ROOM_TTL]),
-    redisCommand(["EXPIRE", presenceKey(normalized), ROOM_TTL]),
-    redisCommand(["EXPIRE", presenceNamesKey(normalized), ROOM_TTL]),
-  ]);
   return eventId;
 }
 
 export async function writePartyPlayback(code: string, state: PartyPlaybackState): Promise<string> {
   const normalized = normalizeRoomCode(code);
-  await redisCommand(["SET", stateKey(normalized), JSON.stringify(state), "EX", ROOM_TTL]);
-  return appendPartyEvent(normalized, { kind: "sync", ...state });
+  const script = `\n    redis.call("SET", KEYS[1], ARGV[1], "EX", ARGV[3])\n    local eventId = redis.call("XADD", KEYS[2], "*", "payload", ARGV[2])\n    redis.call("XTRIM", KEYS[2], "MAXLEN", "~", ARGV[4])\n    for index = 3, #KEYS do redis.call("EXPIRE", KEYS[index], ARGV[3]) end\n    return eventId\n  `;
+  const eventId = stringValue(await redisCommand([
+    "EVAL", script, 6,
+    stateKey(normalized), eventsKey(normalized), roomKey(normalized), hostKey(normalized), presenceKey(normalized), presenceNamesKey(normalized),
+    JSON.stringify(state), JSON.stringify({ kind: "sync", ...state }), ROOM_TTL, 500,
+  ]));
+  if (!eventId) throw new Error("Redis did not return a playback event ID.");
+  return eventId;
 }
 
 export async function readPartyEvents(code: string, after: string): Promise<PartyStreamEvent[]> {
