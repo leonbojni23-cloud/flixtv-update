@@ -376,7 +376,7 @@ export function PartiesView() {
               <p className="text-xs text-white/40" role="status">Nuk u gjet film. Provo një titull tjetër.</p>
             ) : (
               <p className="text-xs text-white/35">Zgjidh saktësisht një film nga rezultatet përpara hapjes së room-it.</p>
-            )
+            )}
             <label className="block">
               <span className="mb-1.5 block text-xs font-medium text-white/55">Your name (optional)</span>
               <input
