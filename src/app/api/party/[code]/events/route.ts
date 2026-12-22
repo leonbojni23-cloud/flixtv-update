@@ -122,7 +122,7 @@ export async function POST(request: Request, context: RouteContext) {
                   body: message.name + ": " + message.text,
                   icon: "/brand/icon-192.png",
                   badge: "/brand/favicon-32.png",
-                  tag: "flixtv-party-" + code,
+                  tag: "flixtv-party-" + code + "-" + message.id,
                   data: { url: "/party/" + code },
                 });
                 if (result.expired) {
