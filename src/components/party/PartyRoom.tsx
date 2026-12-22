@@ -180,7 +180,8 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
     activeControllerRef.current = controllerId;
     const sentAt = Math.max(
       Date.now() + serverClockOffsetRef.current,
-      lastPlaybackClientTsRef.current + 1
+      lastPlaybackClientTsRef.current + 1,
+      (currentPlaybackRef.current?.updatedAt ?? 0) + 1
     );
     lastPlaybackClientTsRef.current = sentAt;
     queuedPlaybackRef.current = {
