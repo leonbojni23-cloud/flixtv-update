@@ -52,6 +52,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
   const currentPlaybackRef = useRef<PartyPlaybackState | null>(null);
   const activeControllerRef = useRef("");
   const canControlRef = useRef(false);
+  const guestControlRef = useRef(false);
   const suppressPlayerEventsUntilRef = useRef(0);
   const remoteSeekTargetRef = useRef<{ time: number; until: number } | null>(null);
   const lastAppliedJoinSyncRef = useRef("");
@@ -101,7 +102,8 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
   const playingRef = useRef(false);
 
   isHostRef.current = isHost;
-  canControlRef.current = isHost || guestControl;
+  guestControlRef.current = guestControl;
+  canControlRef.current = isHostRef.current || guestControlRef.current;
   playingRef.current = playing;
 
   const displayCode = formatPartyCode(code);
@@ -425,7 +427,8 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
         setName(storedName.trim().slice(0, 24));
         setNameConfirmed(Boolean(storedName.trim()));
         setParty(data.room);
-        setGuestControl(data.room.guestControl !== false);
+        guestControlRef.current = data.room.guestControl === true;
+        setGuestControl(guestControlRef.current);
         setMessages(Array.isArray(data.messages) ? data.messages : []);
         setParticipantsCount(Math.max(0, Number(data.participantsCount) || 0));
         cursorRef.current = data.latestEventId || "0-0";
@@ -459,11 +462,13 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
       } else if (event.payload.kind === "sync") {
         applyRemoteSync(event.payload);
       } else if (event.payload.kind === "permission") {
-        setGuestControl(event.payload.allowGuestsControl);
-        if (!event.payload.allowGuestsControl && !isHostRef.current) {
-          activeControllerRef.current = currentPlaybackRef.current?.controllerId || "";
-        } else if (!event.payload.allowGuestsControl && isHostRef.current) {
-          void sendPlayback(playingRef.current ? false : true, timeRef.current);
+        const allowed = event.payload.allowGuestsControl === true;
+        guestControlRef.current = allowed;
+        canControlRef.current = isHostRef.current || allowed;
+        setGuestControl(allowed);
+        if (!allowed && !isHostRef.current && currentPlaybackRef.current) {
+          // Re-assert the room's latest state on a guest when host revokes access.
+          applyRemoteSync(currentPlaybackRef.current);
         }
       } else if (event.payload.kind === "presence") {
         const presence = event.payload;
@@ -781,8 +786,16 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
       });
       const data = await response.json() as { error?: string; guestControl?: boolean };
       if (!response.ok) throw new Error(data.error || "Leja e kontrollit nuk u ndryshua.");
-      setGuestControl(Boolean(data.guestControl));
-      toast(nextAllowed ? "Mysafirët mund ta kontrollojnë videon." : "Kontrolli i videos u bllokua për mysafirët.", "success");
+      const allowed = data.guestControl === true;
+      guestControlRef.current = allowed;
+      canControlRef.current = isHostRef.current || allowed;
+      setGuestControl(allowed);
+      toast(
+        allowed
+          ? "Kontrolli i plotë i player-it u lejua për të gjithë pjesëmarrësit."
+          : "Kontrolli i player-it u çaktivizua për mysafirët.",
+        "success"
+      );
     } catch (error) {
       toast(error instanceof Error ? error.message : "Leja e kontrollit nuk u ndryshua.", "error");
     } finally {
@@ -940,8 +953,10 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
                 type="button"
                 onClick={() => void toggleGuestControl()}
                 disabled={permissionBusy}
-                aria-label={guestControl ? "Blloko kontrollin për mysafirët" : "Lejo kontrollin për mysafirët"}
-                title={guestControl ? "Mysafirët mund të kontrollojnë videon" : "Kontrolli i mysafirëve është bllokuar"}
+                aria-label={guestControl ? "Çaktivizo kontrollin e plotë për mysafirët" : "Lejo kontrollin e plotë për mysafirët"}
+                title={guestControl
+                  ? "Aktiv: mysafirët mund të përdorin kontrollet e BingeAPI, të bëjnë Play/Pause, seek dhe të zgjedhin serverin e tyre."
+                  : "Joaktiv: kliko për t'u dhënë mysafirëve kontroll të plotë të player-it BingeAPI."}
                 data-testid="party-guest-control"
                 className={cn(
                   "flex h-10 items-center gap-2 rounded-full border px-3 text-xs font-semibold transition disabled:opacity-50",
@@ -951,7 +966,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
                 )}
               >
                 {guestControl ? <Unlock className="h-4 w-4" aria-hidden="true" /> : <Lock className="h-4 w-4" aria-hidden="true" />}
-                <span className="hidden sm:inline">{guestControl ? "Blloko mysafirët" : "Lejo mysafirët"}</span>
+                <span className="hidden sm:inline">{guestControl ? "Blloko kontrollin" : "Lejo kontrollin"}</span>
               </button>
             ) : null}
             <button type="button" onClick={copyInvite} data-testid="party-copy-invite" className="flex h-10 items-center gap-2 rounded-full border border-white/12 bg-white/[0.05] px-3.5 text-xs font-semibold text-white/85 transition hover:bg-white/12 hover:text-white">
@@ -985,8 +1000,8 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
             <div className="absolute inset-0 z-20 flex items-center justify-center bg-transparent p-4" data-testid="party-controls-blocked">
               <div className="rounded-2xl border border-white/15 bg-black/75 px-4 py-3 text-center shadow-xl backdrop-blur-md">
                 <Lock className="mx-auto mb-1.5 h-5 w-5 text-amber-200" aria-hidden="true" />
-                <p className="text-sm font-semibold text-white">Kontrolli i videos është bllokuar</p>
-                <p className="mt-1 text-xs text-white/55">Vetëm host-i mund ta kontrollojë videon.</p>
+                <p className="text-sm font-semibold text-white">Kontrolli i player-it është i çaktivizuar</p>
+                <p className="mt-1 text-xs text-white/55">Host-i mund t'u japë të gjithë pjesëmarrësve kontroll të plotë të BingeAPI.</p>
               </div>
             </div>
           ) : null}

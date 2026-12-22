@@ -117,7 +117,7 @@ export async function createPartyRoom(input: {
       id: input.id,
       poster_path: input.poster_path,
       createdAt: new Date().toISOString(),
-      guestControl: true,
+      guestControl: false,
     };
     const hostToken = randomBytes(32).toString("base64url");
     const created = await redisCommand(["SET", roomKey(code), JSON.stringify(room), "EX", ROOM_TTL, "NX"]);
@@ -176,17 +176,32 @@ export async function isPartyParticipantActive(code: string, participantId: stri
 
 export async function setPartyGuestControl(code: string, allowed: boolean, by: string): Promise<void> {
   const normalized = normalizeRoomCode(code);
-  const raw = await redisCommand(["GET", roomKey(normalized)]);
-  const room = parseJson<PartyRoomRecord>(raw);
-  if (!room) throw new Error("Room not found or expired.");
-  room.guestControl = allowed;
-  await redisCommand(["SET", roomKey(normalized), JSON.stringify(room), "EX", ROOM_TTL]);
-  await appendPartyEvent(normalized, {
-    kind: "permission",
+  if (normalized.length !== 6) throw new Error("Invalid room code.");
+
+  const now = Date.now();
+  const payload = {
+    kind: "permission" as const,
     allowGuestsControl: allowed,
     by: by.trim().slice(0, 24) || "Host",
-    time: Date.now(),
-  });
+    time: now,
+  };
+  const script = `
+    local roomRaw = redis.call("GET", KEYS[1])
+    if not roomRaw then return "MISSING" end
+    local room = cjson.decode(roomRaw)
+    room.guestControl = ARGV[1] == "true"
+    redis.call("SET", KEYS[1], cjson.encode(room), "EX", ARGV[3])
+    local eventId = redis.call("XADD", KEYS[2], "*", "payload", ARGV[2])
+    redis.call("XTRIM", KEYS[2], "MAXLEN", "~", ARGV[4])
+    for index = 1, #KEYS do redis.call("EXPIRE", KEYS[index], ARGV[3]) end
+    return eventId
+  `;
+  const result = stringValue(await redisCommand([
+    "EVAL", script, 6,
+    roomKey(normalized), eventsKey(normalized), hostKey(normalized), stateKey(normalized), presenceKey(normalized), presenceNamesKey(normalized),
+    allowed ? "true" : "false", JSON.stringify(payload), ROOM_TTL, 500,
+  ]));
+  if (!result || result === "MISSING") throw new Error("Room not found or expired.");
 }
 
 export async function updatePartyPresence(

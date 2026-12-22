@@ -122,8 +122,8 @@ export async function POST(request: Request, context: RouteContext) {
       const hostAuthorized = Boolean(expectedToken && hostTokenMatches(suppliedToken, expectedToken));
       const controllerId = typeof body.controllerId === "string" ? body.controllerId : "";
       if (!hostAuthorized) {
-        if (room.guestControl === false) {
-          return NextResponse.json({ error: "Hosti ka bllokuar kontrollin e videos për mysafirët." }, { status: 403 });
+        if (room.guestControl !== true) {
+          return NextResponse.json({ error: "Hosti nuk ka lejuar ende kontrollin e player-it për mysafirët." }, { status: 403 });
         }
         if (!await isPartyParticipantActive(code, controllerId)) {
           return NextResponse.json({ error: "Only active room participants can control playback." }, { status: 403 });

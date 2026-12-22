@@ -44,7 +44,7 @@ const FAQ_ENTRIES: FaqEntry[] = [
   {
     question: "How does playback sync work?",
     answer:
-      "The host controls play, pause and seek. FLIXTV relays those events to other devices in the room and corrects playback drift periodically.",
+      "The host decides whether guests can control playback. When enabled, every participant can use the BingeAPI player controls, play or pause, seek through the timeline and choose a stream server on their own device. Room playback commands are shared with everyone.",
   },
   {
     question: "Which video does a party play?",
@@ -329,7 +329,7 @@ export function PartiesView() {
               <h2 id="create-party-heading" className="text-lg font-semibold text-white">
                 Start a watch party
               </h2>
-              <p className="text-xs text-white/45">You&apos;ll be the host and control playback.</p>
+              <p className="text-xs text-white/45">Ti je host-i dhe vendos nëse pjesëmarrësit marrin kontroll të plotë të player-it.</p>
             </div>
           </div>
 
