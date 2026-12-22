@@ -390,7 +390,12 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
         if (!response.ok) throw new Error(data.error || "Presence update failed.");
         if (action === "join") {
           presenceReadyRef.current = true;
-          if (canControlRef.current && playingRef.current) void sendPlayback(false, timeRef.current);
+          if (isHostRef.current && activeControllerRef.current === "host:" + code) {
+            activeControllerRef.current = participantId;
+            if (playingRef.current) void sendPlayback(false, timeRef.current);
+          } else if (canControlRef.current && playingRef.current) {
+            void sendPlayback(false, timeRef.current);
+          }
         }
         if (action === "leave") presenceReadyRef.current = false;
         if (action !== "leave" && active && typeof data.participantsCount === "number") {
