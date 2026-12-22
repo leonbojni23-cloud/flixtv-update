@@ -21,6 +21,7 @@ import { Faq, type FaqEntry } from "@/components/ui/Faq";
 import { cn, formatDate, tmdbImage } from "@/lib/format";
 import {
   PARTY_HOST_TOKEN_KEY_PREFIX,
+  PARTY_NAME_KEY,
   formatPartyCode,
   normalizePartyCode,
   readParties,
@@ -98,6 +99,7 @@ export function PartiesView() {
   const [hydrated, setHydrated] = useState(false);
 
   const [hostName, setHostName] = useState("");
+  const [joinName, setJoinName] = useState("");
   const [titleInput, setTitleInput] = useState("");
   const [searchResults, setSearchResults] = useState<CatalogItem[]>([]);
   const [selectedFilm, setSelectedFilm] = useState<CatalogItem | null>(null);
@@ -112,6 +114,13 @@ export function PartiesView() {
 
   useEffect(() => {
     setParties(readParties());
+    try {
+      const savedName = window.localStorage.getItem(PARTY_NAME_KEY) || "";
+      setHostName(savedName);
+      setJoinName(savedName);
+    } catch {
+      /* local storage may be disabled */
+    }
     setHydrated(true);
   }, []);
 
@@ -172,6 +181,11 @@ export function PartiesView() {
       setCreateError("Kërko filmin dhe zgjidh një rezultat konkret përpara krijimit të room-it.");
       return;
     }
+    const selectedName = hostName.trim().slice(0, 24);
+    if (!selectedName) {
+      setCreateError("Shkruaj emrin që do të shfaqet në room.");
+      return;
+    }
     if (creating) return;
 
     setCreateError(null);
@@ -182,7 +196,7 @@ export function PartiesView() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           id: selectedFilm.id,
-          host: hostName.trim() || "Host",
+          host: selectedName,
         }),
       });
       const data = await response.json() as { error?: string; room?: PartyRecord; hostToken?: string };
@@ -191,9 +205,10 @@ export function PartiesView() {
       }
 
       try {
+        window.localStorage.setItem(PARTY_NAME_KEY, selectedName);
         window.localStorage.setItem(PARTY_HOST_TOKEN_KEY_PREFIX + data.room.code, data.hostToken);
       } catch {
-        throw new Error("Shfletuesi nuk lejon ruajtjen e token-it të host-it. Aktivizo local storage dhe provo sërish.");
+        throw new Error("Shfletuesi nuk lejoi ruajtjen e emrit ose të aksesit të host-it. Aktivizo local storage dhe provo sërish.");
       }
       persist([data.room, ...parties.filter((party) => party.code !== data.room!.code)]);
       toast(`Room-i për ${data.room.title} u krijua.`, "success");
@@ -207,6 +222,11 @@ export function PartiesView() {
 
   const handleJoin = async (event: FormEvent) => {
     event.preventDefault();
+    const selectedName = joinName.trim().slice(0, 24);
+    if (!selectedName) {
+      setJoinError("Shkruaj emrin që do të shfaqet në room.");
+      return;
+    }
     const code = normalizePartyCode(joinCode);
     if (code.length !== 6) {
       setJoinError("Vendos kodin e plotë me 6 karaktere.");
@@ -217,6 +237,11 @@ export function PartiesView() {
       const response = await fetch("/api/party/" + code, { cache: "no-store" });
       const data = await response.json() as { error?: string; room?: PartyRecord };
       if (!response.ok || !data.room) throw new Error(data.error || "Ky room nuk ekziston ose ka skaduar.");
+      try {
+        window.localStorage.setItem(PARTY_NAME_KEY, selectedName);
+      } catch {
+        throw new Error("Shfletuesi nuk lejoi ruajtjen e emrit. Aktivizo local storage dhe provo sërish.");
+      }
       persist([data.room, ...parties.filter((party) => party.code !== code)]);
       router.push("/party/" + code);
     } catch (error) {
@@ -378,15 +403,16 @@ export function PartiesView() {
               <p className="text-xs text-white/35">Zgjidh saktësisht një film nga rezultatet përpara hapjes së room-it.</p>
             )}
             <label className="block">
-              <span className="mb-1.5 block text-xs font-medium text-white/55">Your name (optional)</span>
+              <span className="mb-1.5 block text-xs font-medium text-white/55">Emri yt në room</span>
               <input
                 type="text"
                 name="host"
                 value={hostName}
-                onChange={(e) => setHostName(e.target.value)}
-                placeholder="Host"
+                onChange={(e) => setHostName(e.target.value.slice(0, 24))}
+                placeholder="Shkruaj emrin…"
                 autoComplete="nickname"
                 maxLength={24}
+                required
                 data-testid="party-name-input"
                 className="h-11 w-full rounded-xl border border-white/10 bg-white/[0.05] px-4 text-sm text-white placeholder-white/30 outline-none transition focus:border-amber-300/50 focus:bg-white/[0.08]"
               />
@@ -399,7 +425,7 @@ export function PartiesView() {
             <button
               type="submit"
               data-testid="create-party"
-              disabled={!selectedFilm || creating}
+              disabled={!selectedFilm || !hostName.trim() || creating}
               className="mt-1 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-amber-400 px-6 text-sm font-semibold text-black shadow-[0_10px_30px_rgba(251,191,36,0.25)] transition hover:bg-amber-300 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto sm:self-start"
             >
               {creating ? <span className="animate-spin">◌</span> : <PartyPopper className="h-4 w-4" aria-hidden="true" />}
@@ -422,6 +448,21 @@ export function PartiesView() {
               </div>
             </div>
             <form onSubmit={handleJoin} noValidate className="mt-5 flex flex-col gap-2.5 sm:flex-row">
+              <label className="block sm:flex-1">
+                <span className="mb-1.5 block text-xs font-medium text-white/55">Emri yt në room</span>
+                <input
+                  type="text"
+                  name="join-name"
+                  value={joinName}
+                  onChange={(e) => { setJoinName(e.target.value.slice(0, 24)); if (joinError) setJoinError(null); }}
+                  placeholder="Shkruaj emrin…"
+                  autoComplete="nickname"
+                  maxLength={24}
+                  required
+                  data-testid="party-join-name-input"
+                  className="h-12 w-full rounded-xl border border-white/10 bg-white/[0.05] px-4 text-sm text-white placeholder-white/30 outline-none transition focus:border-fuchsia-300/50 focus:bg-white/[0.08]"
+                />
+              </label>
               <label className="flex-1">
                 <span className="sr-only">Party code</span>
                 <input
