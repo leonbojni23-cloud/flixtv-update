@@ -548,7 +548,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
 
         <div ref={chatListRef} className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-4 py-2" data-testid="party-chat-messages" aria-live="polite">
           <p className="rounded-xl border border-white/[0.05] bg-white/[0.025] px-3 py-2 text-center text-[11px] leading-relaxed text-white/40">
-            Je në room-in <span className="font-mono font-semibold text-amber-200/90">{displayCode}</span>. {isHost ? "Ti je host-i." : "Po ndjek playback-un e host-it."}
+            {isHost ? "Ti je host-i." : "Po ndjek playback-un e host-it."}
           </p>
           {messages.map((message) => {
             const own = message.name === name;
