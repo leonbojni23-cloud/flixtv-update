@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import {
   ArrowLeft, Check, Crown, Link2, Loader2, MessageCircle, Radio, RotateCcw,
-  Send, TriangleAlert, Users,
+  Send, TriangleAlert, Users, X,
 } from "lucide-react";
 import { useSettings, useUi } from "@/components/AppProviders";
 import { cn } from "@/lib/format";
@@ -68,6 +68,8 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const chatListRef = useRef<HTMLDivElement>(null);
+  const chatNotificationRef = useRef<HTMLDivElement>(null);
+  const [incomingNotification, setIncomingNotification] = useState<PartyChatMessage | null>(null);
 
   const [started, setStarted] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -227,6 +229,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
       if (event.payload.kind === "chat") {
         const message = event.payload.message;
         setMessages((current) => uniqueMessages(current, message));
+        if (!message.system && message.name !== name) setIncomingNotification(message);
       } else if (event.payload.kind === "sync") {
         if (!isHostRef.current) applyRemoteSync(event.payload);
       } else if (event.payload.kind === "presence") {
@@ -273,7 +276,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
 
     void poll();
     return () => { activeRef.current = false; };
-  }, [code, hydrated, party, applyRemoteSync]);
+  }, [code, hydrated, party, applyRemoteSync, name]);
   
   useEffect(() => {
     if (!hydrated || !party || !nameConfirmed || !name.trim()) return;
@@ -415,6 +418,25 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
     const element = chatListRef.current;
     if (element) element.scrollTop = element.scrollHeight;
   }, [messages]);
+
+  useEffect(() => {
+    const element = chatNotificationRef.current;
+    if (!incomingNotification) {
+      if (element && element.matches(":popover-open")) {
+        try { element.hidePopover(); } catch { /* already closed or unsupported */ }
+      }
+      return;
+    }
+
+    if (element && typeof element.showPopover === "function" && !element.matches(":popover-open")) {
+      try { element.showPopover(); } catch { /* CSS fallback keeps the notice visible */ }
+    }
+
+    const timeout = window.setTimeout(() => setIncomingNotification(null), 6000);
+    return () => window.clearTimeout(timeout);
+  }, [incomingNotification]);
+
+
 
   const sendMessage = async (event?: FormEvent) => {
     event?.preventDefault();
@@ -659,6 +681,40 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
           <p className="mt-2 text-[10px] leading-relaxed text-white/30">Mesazhet ruhen në server dhe shfaqen për të gjithë pjesëmarrësit.</p>
         </form>
       </aside>
+
+      <div
+        ref={chatNotificationRef}
+        popover="manual"
+        hidden={!incomingNotification}
+        data-testid="party-chat-notification"
+        role="status"
+        aria-live="polite"
+        className="fixed inset-x-3 top-[calc(env(safe-area-inset-top)+14px)] z-[1000] m-0 mx-auto w-[min(92vw,440px)] rounded-2xl border border-white/15 bg-[#11151f]/[0.97] p-4 text-white shadow-[0_18px_70px_rgba(0,0,0,0.65)] backdrop-blur-2xl"
+      >
+        {incomingNotification ? (
+          <div className="flex items-start gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-fuchsia-400/15 text-sm font-bold uppercase text-fuchsia-200">
+              {incomingNotification.name.slice(0, 2)}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-fuchsia-200/80">
+                Mesazh i ri · {incomingNotification.name}
+              </p>
+              <p className="mt-1 break-words text-sm leading-relaxed text-white">
+                {incomingNotification.text}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIncomingNotification(null)}
+              aria-label="Mbyll njoftimin"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white/45 transition hover:bg-white/10 hover:text-white"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }
