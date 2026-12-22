@@ -552,7 +552,13 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
           // A real local Play gesture becomes the room's start trigger.
           // Pause this iframe again, then let every device start at one server time.
           const latest = currentPlaybackRef.current;
-          const playbackTime = latest?.controllerId === "system:join" ? latest.time : timeRef.current;
+          const estimatedServerNow = Date.now() + serverClockOffsetRef.current;
+          const timelineBase = typeof latest?.startAt === "number" ? latest.startAt : (latest?.ts ?? estimatedServerNow);
+          const playbackTime = latest?.controllerId === "system:join"
+            ? latest.time
+            : latest
+              ? Math.max(0, latest.time + (latest.paused ? 0 : Math.max(0, (estimatedServerNow - timelineBase) / 1000)))
+              : timeRef.current;
           sendPlayerCommand("pause");
           setPlaying(false);
           suppressPlayerEventsUntilRef.current = Date.now() + 1200;
