@@ -18,8 +18,8 @@ export function Shell({ children }: { children: ReactNode }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [progress, setProgress] = useState(0);
   const [progressVisible, setProgressVisible] = useState(false);
-  const intervalRef = useRef<ReturnType<typeof window.setInterval> | null>(null);
-  const hideTimerRef = useRef<ReturnType<typeof window.setTimeout> | null>(null);
+  const intervalRef = useRef<number | null>(null);
+  const hideTimerRef = useRef<number | null>(null);
   const routePendingRef = useRef(false);
   const requestsRef = useRef(0);
   const previousPathRef = useRef(pathname);

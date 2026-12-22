@@ -231,7 +231,8 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
 
     const processEvent = (event: PartyStreamEvent) => {
       if (event.payload.kind === "chat") {
-        setMessages((current) => uniqueMessages(current, event.payload.message));
+        const message = event.payload.message;
+        setMessages((current) => uniqueMessages(current, message));
       } else if (event.payload.kind === "sync" && !isHostRef.current) {
         applyRemoteSync(event.payload);
       }
