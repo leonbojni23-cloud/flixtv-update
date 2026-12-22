@@ -52,7 +52,7 @@ export function Shell({ children }: { children: ReactNode }) {
   }, []);
 
   const progressBar = progressVisible ? (
-    <div className="pointer-events-none fixed inset-x-0 top-0 z-[1000] h-[3px]" role="progressbar" aria-label="Page loading" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}>
+    <div className="pointer-events-none fixed inset-x-0 top-0 z-[1000] h-[3px]" style={{ top: "var(--flxtv-safe-area-top, 0px)" }} role="progressbar" aria-label="Page loading" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}>
       <div className="h-full rounded-r-full bg-amber-400 shadow-[0_0_12px_rgba(251,191,36,.8)]" style={{ width: progress + "%", transition: "width 120ms ease-out" }} />
     </div>
   ) : null;
