@@ -20,10 +20,25 @@ export interface PartyChatMessage {
   system?: boolean;
 }
 
+export interface PartyPlaybackState {
+  paused: boolean;
+  time: number;
+  ts: number;
+  by: string;
+}
+
+export interface PartyStreamEvent {
+  id: string;
+  payload:
+    | { kind: "chat"; message: PartyChatMessage }
+    | ({ kind: "sync" } & PartyPlaybackState);
+}
+
 export const PARTIES_KEY = "bf_parties";
 export const PARTY_NAME_KEY = "bf_party_name";
 export const PARTY_CHANNEL_PREFIX = "bf-party-";
 export const PARTY_CHAT_KEY_PREFIX = "bf-party-chat-";
+export const PARTY_HOST_TOKEN_KEY_PREFIX = "bf-party-host-";
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 

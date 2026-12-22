@@ -27,37 +27,3 @@ export function buildBingeApiUrl(options: {
   }
   return "https://bingeapi.st/embed/movie/" + id + "?" + params.toString();
 }
-
-/**
- * Legacy source reserved only for the Watch Party prototype.
- * The normal movie/TV player does not use this source; it uses BingeAPI above.
- * Watch Party is still a local BroadcastChannel prototype and will be migrated separately.
- */
-export interface StreamSource {
-  id: string;
-  name: string;
-  url: string;
-  kind: "hls" | "mp4";
-  quality: string;
-  note: string;
-}
-
-export function getSources(_options: {
-  mediaType: MediaType;
-  id: number;
-  season?: number;
-  episode?: number;
-  ultra4k?: boolean;
-}): StreamSource[] {
-  return [{
-    id: "party-demo",
-    name: "Party demo",
-    url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
-    kind: "hls",
-    quality: "1080p",
-    note: "Temporary Watch Party demo source",
-  }];
-}
-
-export const DEMO_STREAM_NOTE =
-  "Watch Party remains a local prototype; movie and TV playback use BingeAPI.";

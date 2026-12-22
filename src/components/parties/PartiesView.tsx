@@ -18,44 +18,37 @@ import {
 } from "lucide-react";
 import { useUi } from "@/components/AppProviders";
 import { Faq, type FaqEntry } from "@/components/ui/Faq";
-import { cn, formatDate } from "@/lib/format";
+import { cn, formatDate, tmdbImage } from "@/lib/format";
 import {
+  PARTY_HOST_TOKEN_KEY_PREFIX,
   formatPartyCode,
-  makePartyCode,
   normalizePartyCode,
   readParties,
   writeParties,
   type PartyRecord,
 } from "@/lib/parties";
-import type { MediaType } from "@/lib/types";
-
-export interface PartySuggestion {
-  id: number;
-  media_type: MediaType;
-  title: string;
-  poster_path: string | null;
-}
+import type { CatalogItem } from "@/lib/types";
 
 const FAQ_ENTRIES: FaqEntry[] = [
   {
     question: "How do FLIXTV watch parties work?",
     answer:
-      "Create a room, pick what you want to watch and share the 6-character code with your friends. Everyone opens the room and the demo stream plays in sync while you chat in the sidebar.",
+      "Search for a movie, select one exact title from the results, create a room and share its code. Everyone opens the same BingeAPI player, while playback commands and chat are relayed through the room server.",
   },
   {
     question: "Do watch parties need an account?",
     answer:
-      "No. Rooms, chat and playback sync are completely anonymous and work without signing up. Everything is stored locally in your browser.",
+      "No account is needed to join a room. Room data, playback state and chat are stored on the room server and expire automatically after 24 hours.",
   },
   {
-    question: "How does sync work in this demo?",
+    question: "How does playback sync work?",
     answer:
-      "Sync and chat use the browser's BroadcastChannel API, so they work instantly between tabs and windows on this device. A production deployment would relay the same messages through a realtime server.",
+      "The host controls play, pause and seek. FLIXTV relays those events to other devices in the room and corrects playback drift periodically.",
   },
   {
     question: "Which video does a party play?",
     answer:
-      "The room uses the same legal public demo streams as the rest of this clone (Mux test streams and W3C / Blender open-movie samples). No copyrighted titles are streamed.",
+      "Every participant opens the BingeAPI embed for the single TMDB movie selected by the host. Stream availability still depends on BingeAPI having a source for that title.",
   },
 ];
 
@@ -63,7 +56,7 @@ const HOW_IT_WORKS = [
   {
     icon: PartyPopper,
     title: "Create a room",
-    text: "Give your party a name and choose a movie or show from the catalog.",
+    text: "Search the movie catalog, select one exact film and create the room.",
   },
   {
     icon: ShareIcon,
@@ -97,7 +90,7 @@ function ShareIcon({ className }: { className?: string }) {
   );
 }
 
-export function PartiesView({ suggestions }: { suggestions: PartySuggestion[] }) {
+export function PartiesView() {
   const router = useRouter();
   const { toast } = useUi();
 
@@ -106,6 +99,10 @@ export function PartiesView({ suggestions }: { suggestions: PartySuggestion[] })
 
   const [hostName, setHostName] = useState("");
   const [titleInput, setTitleInput] = useState("");
+  const [searchResults, setSearchResults] = useState<CatalogItem[]>([]);
+  const [selectedFilm, setSelectedFilm] = useState<CatalogItem | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
   const [joinCode, setJoinCode] = useState("");
@@ -123,58 +120,108 @@ export function PartiesView({ suggestions }: { suggestions: PartySuggestion[] })
     writeParties(list);
   };
 
-  const matchSuggestion = (title: string): PartySuggestion | undefined => {
-    const t = title.trim().toLowerCase();
-    if (!t) return undefined;
-    return suggestions.find((s) => s.title.toLowerCase() === t);
-  };
+  useEffect(() => {
+    const query = titleInput.trim();
+    if (selectedFilm && selectedFilm.title.toLowerCase() === query.toLowerCase()) {
+      setSearchResults([]);
+      setSearching(false);
+      return;
+    }
+    if (selectedFilm && selectedFilm.title.toLowerCase() !== query.toLowerCase()) setSelectedFilm(null);
+    if (query.length < 2) {
+      setSearchResults([]);
+      setSearching(false);
+      return;
+    }
 
-  const handleCreate = (e: FormEvent) => {
-    e.preventDefault();
-    const title = titleInput.trim();
-    if (!title) {
-      setCreateError("Tell everyone what you're watching first (any movie or show title works).");
-      return;
-    }
-    if (title.length > 80) {
-      setCreateError("Keep the title under 80 characters.");
-      return;
-    }
-    setCreateError(null);
-    const code = makePartyCode(parties.map((p) => p.code));
-    const hit = matchSuggestion(title);
-    const record: PartyRecord = {
-      code,
-      title,
-      host: hostName.trim() || "Host",
-      media_type: hit?.media_type ?? null,
-      id: hit?.id ?? null,
-      poster_path: hit?.poster_path ?? null,
-      createdAt: new Date().toISOString(),
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setSearching(true);
+      try {
+        const params = new URLSearchParams({ query, type: "movie", limit: "12" });
+        const response = await fetch("/api/search?" + params.toString(), {
+          signal: controller.signal,
+          cache: "no-store",
+        });
+        if (!response.ok) throw new Error("Movie search is temporarily unavailable.");
+        const data = await response.json() as { results?: CatalogItem[] };
+        if (!controller.signal.aborted) {
+          setSearchResults(Array.isArray(data.results)
+            ? data.results.filter((item) => item.media_type === "movie").slice(0, 12)
+            : []);
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setSearchResults([]);
+          setCreateError(error instanceof Error ? error.message : "Movie search failed.");
+        }
+      } finally {
+        if (!controller.signal.aborted) setSearching(false);
+      }
+    }, 250);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
     };
-    persist([record, ...parties]);
-    toast(`Watch party ${formatPartyCode(code)} is ready!`, "success");
-    router.push(`/party/${code}`);
+  }, [titleInput, selectedFilm]);
+
+  const handleCreate = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!selectedFilm || selectedFilm.media_type !== "movie") {
+      setCreateError("Kërko filmin dhe zgjidh një rezultat konkret përpara krijimit të room-it.");
+      return;
+    }
+    if (creating) return;
+
+    setCreateError(null);
+    setCreating(true);
+    try {
+      const response = await fetch("/api/party", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: selectedFilm.id,
+          host: hostName.trim() || "Host",
+        }),
+      });
+      const data = await response.json() as { error?: string; room?: PartyRecord; hostToken?: string };
+      if (!response.ok || !data.room?.code || !data.hostToken) {
+        throw new Error(data.error || "Room-i nuk mund të krijohet.");
+      }
+
+      try {
+        window.localStorage.setItem(PARTY_HOST_TOKEN_KEY_PREFIX + data.room.code, data.hostToken);
+      } catch {
+        throw new Error("Shfletuesi nuk lejon ruajtjen e token-it të host-it. Aktivizo local storage dhe provo sërish.");
+      }
+      persist([data.room, ...parties.filter((party) => party.code !== data.room!.code)]);
+      toast(`Room-i për ${data.room.title} u krijua.`, "success");
+      router.push("/party/" + data.room.code);
+    } catch (error) {
+      setCreateError(error instanceof Error ? error.message : "Room-i nuk mund të krijohet.");
+    } finally {
+      setCreating(false);
+    }
   };
 
-  const handleJoin = (e: FormEvent) => {
-    e.preventDefault();
+  const handleJoin = async (event: FormEvent) => {
+    event.preventDefault();
     const code = normalizePartyCode(joinCode);
     if (code.length !== 6) {
-      setJoinError("Enter the 6-character party code (letters and numbers).");
+      setJoinError("Vendos kodin e plotë me 6 karaktere.");
       return;
     }
     setJoinError(null);
-    if (!parties.some((p) => p.code.toUpperCase() === code)) {
-      const record: PartyRecord = {
-        code,
-        title: "Watch Party",
-        host: "Guest",
-        createdAt: new Date().toISOString(),
-      };
-      persist([record, ...parties]);
+    try {
+      const response = await fetch("/api/party/" + code, { cache: "no-store" });
+      const data = await response.json() as { error?: string; room?: PartyRecord };
+      if (!response.ok || !data.room) throw new Error(data.error || "Ky room nuk ekziston ose ka skaduar.");
+      persist([data.room, ...parties.filter((party) => party.code !== code)]);
+      router.push("/party/" + code);
+    } catch (error) {
+      setJoinError(error instanceof Error ? error.message : "Room-i nuk mund të hapet.");
     }
-    router.push(`/party/${code}`);
   };
 
   const removeParty = (code: string) => {
@@ -235,10 +282,10 @@ export function PartiesView({ suggestions }: { suggestions: PartySuggestion[] })
               <Sparkles className="h-4 w-4 text-amber-300" aria-hidden="true" /> Free, no account needed
             </span>
             <span className="flex items-center gap-2">
-              <Users className="h-4 w-4 text-fuchsia-300" aria-hidden="true" /> Up to 12 friends
+              <Users className="h-4 w-4 text-fuchsia-300" aria-hidden="true" /> Works across devices
             </span>
             <span className="flex items-center gap-2">
-              <Play className="h-4 w-4 text-emerald-300" aria-hidden="true" /> Synced demo player
+              <Play className="h-4 w-4 text-emerald-300" aria-hidden="true" /> BingeAPI player
             </span>
           </div>
         </div>
@@ -261,32 +308,75 @@ export function PartiesView({ suggestions }: { suggestions: PartySuggestion[] })
 
           <form onSubmit={handleCreate} noValidate className="mt-5 grid gap-3">
             <label className="block">
-              <span className="mb-1.5 block text-xs font-medium text-white/55">What are you watching?</span>
+              <span className="mb-1.5 block text-xs font-medium text-white/55">Kërko filmin</span>
               <input
-                type="text"
+                type="search"
                 name="title"
-                list="party-title-suggestions"
                 value={titleInput}
-                onChange={(e) => {
-                  setTitleInput(e.target.value);
+                onChange={(event) => {
+                  setTitleInput(event.target.value);
+                  setSelectedFilm(null);
+                  setSearchResults([]);
                   if (createError) setCreateError(null);
                 }}
-                placeholder="e.g. Avengers: Doomsday or Tulsa King"
+                placeholder="Shkruaj titullin e filmit…"
                 autoComplete="off"
-                maxLength={80}
+                maxLength={100}
                 aria-invalid={Boolean(createError)}
+                aria-expanded={searchResults.length > 0}
                 data-testid="party-title-input"
                 className={cn(
                   "h-12 w-full rounded-xl border bg-white/[0.05] px-4 text-sm text-white placeholder-white/30 outline-none transition focus:bg-white/[0.08]",
                   createError ? "border-red-400/60" : "border-white/10 focus:border-amber-300/50"
                 )}
               />
-              <datalist id="party-title-suggestions">
-                {suggestions.map((s) => (
-                  <option key={`${s.media_type}-${s.id}`} value={s.title} />
-                ))}
-              </datalist>
             </label>
+            {selectedFilm ? (
+              <div className="flex items-center gap-3 rounded-xl border border-emerald-300/25 bg-emerald-400/[0.07] p-3" data-testid="party-selected-film">
+                {selectedFilm.poster_path ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={tmdbImage(selectedFilm.poster_path, "w92") || ""} alt="" className="h-14 w-10 rounded-md object-cover" />
+                ) : null}
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold text-white">{selectedFilm.title}</p>
+                  <p className="text-xs text-emerald-200/75">Filmi i zgjedhur për room-in</p>
+                </div>
+                <button type="button" onClick={() => { setSelectedFilm(null); setTitleInput(""); }} className="text-xs text-white/55 hover:text-white">Ndrysho</button>
+              </div>
+            ) : searching ? (
+              <p className="text-xs text-white/45" role="status">Po kërkoj filma…</p>
+            ) : searchResults.length ? (
+              <div className="max-h-64 overflow-y-auto rounded-xl border border-white/10 bg-[#0b0e15] p-1" data-testid="party-search-results">
+                {searchResults.map((movie) => (
+                  <button
+                    key={movie.id}
+                    type="button"
+                    data-testid={`party-search-result-${movie.id}`}
+                    onClick={() => {
+                      setSelectedFilm(movie);
+                      setTitleInput(movie.title);
+                      setSearchResults([]);
+                      setCreateError(null);
+                    }}
+                    className="flex w-full items-center gap-3 rounded-lg p-2 text-left transition hover:bg-white/[0.08]"
+                  >
+                    {movie.poster_path ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={tmdbImage(movie.poster_path, "w92") || ""} alt="" loading="lazy" className="h-12 w-8 rounded object-cover" />
+                    ) : <span className="h-12 w-8 rounded bg-white/10" />}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium text-white">{movie.title}</span>
+                      <span className="block text-[11px] text-white/45">{(movie.release_date || "").slice(0, 4)} · Film · TMDB</span>
+                    </span>
+                    <span className="text-xs text-amber-200">Zgjidh</span>
+                  </button>
+                ))}
+              </div>
+            ) : titleInput.trim().length >= 2 && !searching ? (
+              <p className="text-xs text-white/40" role="status">Nuk u gjet film. Provo një titull tjetër.</p>
+            ) : (
+              <p className="text-xs text-white/35">Zgjidh saktësisht një film nga rezultatet përpara hapjes së room-it.</p>
+            )
             <label className="block">
               <span className="mb-1.5 block text-xs font-medium text-white/55">Your name (optional)</span>
               <input
@@ -309,10 +399,11 @@ export function PartiesView({ suggestions }: { suggestions: PartySuggestion[] })
             <button
               type="submit"
               data-testid="create-party"
-              className="mt-1 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-amber-400 px-6 text-sm font-semibold text-black shadow-[0_10px_30px_rgba(251,191,36,0.25)] transition hover:bg-amber-300 active:scale-[0.99] sm:w-auto sm:self-start"
+              disabled={!selectedFilm || creating}
+              className="mt-1 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-amber-400 px-6 text-sm font-semibold text-black shadow-[0_10px_30px_rgba(251,191,36,0.25)] transition hover:bg-amber-300 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto sm:self-start"
             >
-              <PartyPopper className="h-4 w-4" aria-hidden="true" />
-              Create watch party
+              {creating ? <span className="animate-spin">◌</span> : <PartyPopper className="h-4 w-4" aria-hidden="true" />}
+              {creating ? "Po krijohet…" : "Create watch party"}
             </button>
           </form>
         </section>
@@ -369,7 +460,7 @@ export function PartiesView({ suggestions }: { suggestions: PartySuggestion[] })
               </p>
             ) : (
               <p className="mt-2 text-xs text-white/35">
-                Demo rooms run in your browser — invitees enter the same code on this device to join.
+                Shokët mund të hyjnë nga telefoni ose kompjuteri i tyre me të njëjtin kod.
               </p>
             )}
           </section>
@@ -480,8 +571,7 @@ export function PartiesView({ suggestions }: { suggestions: PartySuggestion[] })
 
       <p className="mt-4 flex items-start gap-2 rounded-2xl border border-white/[0.06] bg-white/[0.025] px-4 py-3 text-xs leading-relaxed text-white/40">
         <Copy className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        Demo notice: watch parties use local browser storage and BroadcastChannel, so sync and chat work between
-        tabs or windows on this device. No data leaves your browser.
+        Room-et, chat-i dhe sinkronizimi kalojnë përmes serverit. Room-et skadojnë automatikisht pas 24 orësh.
       </p>
     </div>
   );
