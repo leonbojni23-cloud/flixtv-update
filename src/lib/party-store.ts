@@ -311,20 +311,39 @@ export async function pausePartyForJoin(code: string): Promise<string> {
     local state = cjson.decode(raw)
     local clock = redis.call("TIME")
     local nowMs = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
+    local wasPlaying = not state.paused
     local currentTime = tonumber(state.time) or 0
-    if not state.paused then
-      local lastTs = tonumber(state.ts) or nowMs
-      currentTime = currentTime + math.max(0, nowMs - lastTs) / 1000
+    if wasPlaying then
+      local timelineBase = tonumber(state.startAt) or tonumber(state.ts) or nowMs
+      currentTime = math.max(0, currentTime + (nowMs - timelineBase) / 1000)
     end
-    state.paused = true
-    state.time = currentTime
-    state.ts = nowMs
+    local startAt = nil
+    if wasPlaying then
+      startAt = nowMs + tonumber(ARGV[4])
+      state.paused = false
+      state.time = currentTime + (startAt - nowMs) / 1000
+      state.ts = startAt
+    else
+      state.paused = true
+      state.time = currentTime
+      state.ts = nowMs
+    end
     state.by = "FLIXTV"
-    state.controllerId = "system:join"
+    if not state.controllerId or state.controllerId == "" then state.controllerId = "system:join" end
     state.syncId = ARGV[3]
-    state.startAt = nil
+    state.startAt = startAt
     redis.call("SET", KEYS[1], cjson.encode(state), "EX", ARGV[1])
-    local eventId = redis.call("XADD", KEYS[2], "*", "payload", cjson.encode({kind="sync", paused=true, time=currentTime, ts=nowMs, by="FLIXTV", controllerId="system:join", syncId=ARGV[3]}))
+    local event = {
+      kind = "sync",
+      paused = state.paused,
+      time = state.time,
+      ts = state.ts,
+      by = state.by,
+      controllerId = state.controllerId,
+      syncId = ARGV[3]
+    }
+    if startAt then event.startAt = startAt end
+    local eventId = redis.call("XADD", KEYS[2], "*", "payload", cjson.encode(event))
     redis.call("XTRIM", KEYS[2], "MAXLEN", "~", ARGV[2])
     for index = 2, #KEYS do redis.call("EXPIRE", KEYS[index], ARGV[1]) end
     return eventId
@@ -332,7 +351,7 @@ export async function pausePartyForJoin(code: string): Promise<string> {
   const eventId = stringValue(await redisCommand([
     "EVAL", script, 6,
     stateKey(normalized), eventsKey(normalized), roomKey(normalized), hostKey(normalized), presenceKey(normalized), presenceNamesKey(normalized),
-    ROOM_TTL, 500, syncId,
+    ROOM_TTL, 500, syncId, 2500,
   ]));
   if (!eventId) throw new Error("Redis did not return a room-join pause event ID.");
   return eventId;
@@ -348,7 +367,7 @@ export async function writePartyPlayback(
     local currentRaw = redis.call("GET", KEYS[1])
     if currentRaw then
       local current = cjson.decode(currentRaw)
-      if current.controllerId == "system:join" and tonumber(ARGV[5]) <= (tonumber(current.ts) or 0) then
+      if current.syncId and tonumber(ARGV[5]) <= (tonumber(current.ts) or 0) then
         return "STALE"
       end
     end

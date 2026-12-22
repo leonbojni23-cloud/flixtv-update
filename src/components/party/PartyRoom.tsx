@@ -159,7 +159,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
       remoteSeekTargetRef.current = { time: target, until: Date.now() + 1800 };
       timeRef.current = target;
       sendPlayerCommand("seek", target);
-      programmaticPlayUntilRef.current = Date.now() + 900;
+      programmaticPlayUntilRef.current = Date.now() + 1800;
       sendPlayerCommand("play");
       setStarted(true);
       setPlaying(true);
@@ -233,7 +233,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
     currentPlaybackRef.current = state;
     const controllerId = state.controllerId || "";
     activeControllerRef.current = controllerId;
-    if (controllerId && controllerId === presenceIdRef.current) return;
+    if (controllerId && controllerId === presenceIdRef.current && !state.syncId) return;
     if (!readyRef.current || bufferingRef.current) {
       pendingSyncRef.current = state;
       return;
@@ -249,17 +249,23 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
     const elapsed = state.paused ? 0 : Math.max(0, (estimatedServerNow - timelineBase) / 1000);
     const target = Math.max(0, state.time + elapsed);
 
-    // A join is a hard barrier: every iframe is paused and explicitly seeks,
-    // even if its reported drift is below the normal correction threshold.
-    if (state.paused && state.syncId && lastAppliedJoinSyncRef.current !== state.syncId) {
+    // A join is a room-wide barrier: every iframe freezes and seeks to the
+    // same server timeline. If playback was active, all devices resume at startAt.
+    if (state.syncId && lastAppliedJoinSyncRef.current !== state.syncId) {
       lastAppliedJoinSyncRef.current = state.syncId;
+      const joinTarget = !state.paused && typeof state.startAt === "number"
+        ? Math.max(0, state.time + (estimatedServerNow - state.startAt) / 1000)
+        : target;
       sendPlayerCommand("pause");
-      remoteSeekTargetRef.current = { time: target, until: Date.now() + 2500 };
-      sendPlayerCommand("seek", target);
-      timeRef.current = target;
+      remoteSeekTargetRef.current = { time: joinTarget, until: Date.now() + 3000 };
+      sendPlayerCommand("seek", joinTarget);
+      timeRef.current = joinTarget;
       setPlaying(false);
-      suppressPlayerEventsUntilRef.current = Date.now() + 1200;
+      suppressPlayerEventsUntilRef.current = Date.now() + 1500;
       lastDriftFixRef.current = performance.now();
+      if (!state.paused && typeof state.startAt === "number") {
+        schedulePlaybackStart(state);
+      }
       pendingSyncRef.current = state;
       return;
     }
