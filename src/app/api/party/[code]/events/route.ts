@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   appendPartyEvent,
+  getPartyPushSubscriptions,
   getPartyHostToken,
   getPartyPresenceCount,
   getPartyRoomRecord,
@@ -9,12 +10,14 @@ import {
   makePartyChatMessage,
   normalizeRoomCode,
   pausePartyForJoin,
+  removePartyPushSubscription,
   readPartyEvents,
   setPartyGuestControl,
   updatePartyPresence,
   writePartyPlayback,
   type PartyPlaybackState,
 } from "@/lib/party-store";
+import { getWebPushPublicKey, sendWebPush } from "@/lib/web-push";
 
 interface RouteContext {
   params: Promise<{ code: string }>;
@@ -65,6 +68,7 @@ export async function POST(request: Request, context: RouteContext) {
       allowGuestsControl?: unknown;
       clientTs?: unknown;
       scheduleStart?: unknown;
+      participantId?: unknown;
     };
 
     if (body.kind === "presence") {
@@ -100,6 +104,43 @@ export async function POST(request: Request, context: RouteContext) {
       );
       if (!message.text) return NextResponse.json({ error: "Message cannot be empty." }, { status: 400 });
       const eventId = await appendPartyEvent(code, { kind: "chat", message });
+
+      // Push notifications are delivered independently from the page's long-poll.
+      // This is important on iOS, where native video fullscreen hides page overlays.
+      if (getWebPushPublicKey()) {
+        const senderParticipantId = typeof body.participantId === "string" &&
+          /^[A-Za-z0-9_-]{16,80}$/.test(body.participantId)
+          ? body.participantId
+          : "";
+        try {
+          const subscriptions = await getPartyPushSubscriptions(code);
+          await Promise.allSettled(subscriptions
+            .filter((record) => record.participantId !== senderParticipantId)
+            .map(async (record) => {
+              try {
+                const result = await sendWebPush(record.subscription, {
+                  title: room.title || "FLIXTV Watch Party",
+                  body: message.name + ": " + message.text,
+                  icon: "/brand/icon-192.png",
+                  badge: "/brand/favicon-32.png",
+                  tag: "flixtv-party-" + code,
+                  data: { url: "/party/" + code },
+                });
+                if (result.expired) {
+                  await removePartyPushSubscription(code, record.participantId);
+                } else if (!result.ok) {
+                  console.warn("[Party] Push provider rejected notification:", result.status);
+                }
+              } catch (error) {
+                console.warn("[Party] Push notification failed:", error);
+              }
+            }));
+        } catch (error) {
+          // Never fail a chat message because a push provider is unavailable.
+          console.warn("[Party] Could not load chat push subscriptions:", error);
+        }
+      }
+
       return NextResponse.json({ eventId, message }, { status: 201 });
     }
 
