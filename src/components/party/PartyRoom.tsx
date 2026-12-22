@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import {
   ArrowLeft, Check, Crown, Link2, Loader2, Lock, MessageCircle, Radio, RotateCcw,
-  Send, ShieldCheck, TriangleAlert, Unlock, Users, X,
+  Send, TriangleAlert, Unlock, Users, X,
 } from "lucide-react";
 import { useSettings, useUi } from "@/components/AppProviders";
 import { cn } from "@/lib/format";
@@ -86,9 +86,11 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
   const [retryKey, setRetryKey] = useState(0);
   const [copied, setCopied] = useState(false);
   const [playerFullscreen, setPlayerFullscreen] = useState(false);
+  const playingRef = useRef(false);
 
   isHostRef.current = isHost;
   canControlRef.current = isHost || guestControl;
+  playingRef.current = playing;
 
   const displayCode = formatPartyCode(code);
 
@@ -194,17 +196,24 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
     const target = Math.max(0, state.time + elapsed);
     const drift = Math.abs(timeRef.current - target);
 
-    suppressPlayerEventsUntilRef.current = Date.now() + 1400;
+    let issuedCommand = false;
     if (drift > 1.1) {
       sendPlayerCommand("seek", target);
       timeRef.current = target;
+      issuedCommand = true;
     }
 
     if (state.paused) {
-      if (playing) sendPlayerCommand("pause");
+      if (playingRef.current) {
+        sendPlayerCommand("pause");
+        issuedCommand = true;
+      }
       setPlaying(false);
     } else if (playbackUnlockedRef.current) {
-      if (!playing) sendPlayerCommand("play");
+      if (!playingRef.current) {
+        sendPlayerCommand("play");
+        issuedCommand = true;
+      }
       setPlaying(true);
       setStarted(true);
     } else {
@@ -213,9 +222,10 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
       setPlaying(false);
     }
 
+    if (issuedCommand) suppressPlayerEventsUntilRef.current = Date.now() + 700;
     lastDriftFixRef.current = performance.now();
     pendingSyncRef.current = state;
-  }, [playing, sendPlayerCommand]);
+  }, [sendPlayerCommand]);
 
   useEffect(() => {
     if (!valid) {
@@ -299,6 +309,8 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
         setGuestControl(event.payload.allowGuestsControl);
         if (!event.payload.allowGuestsControl && !isHostRef.current) {
           activeControllerRef.current = currentPlaybackRef.current?.controllerId || "";
+        } else if (!event.payload.allowGuestsControl && isHostRef.current) {
+          void sendPlayback(playingRef.current ? false : true, timeRef.current);
         }
       } else if (event.payload.kind === "presence") {
         const presence = event.payload;
@@ -344,7 +356,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
 
     void poll();
     return () => { activeRef.current = false; };
-  }, [code, hydrated, party, applyRemoteSync, name]);
+  }, [code, hydrated, party, applyRemoteSync, name, sendPlayback]);
   
   useEffect(() => {
     if (!hydrated || !party || !nameConfirmed || !name.trim()) return;
@@ -696,6 +708,25 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
               <span className={cn("h-1.5 w-1.5 rounded-full", connected ? "bg-emerald-300" : "bg-amber-300")} />
               {connected ? "Connected" : "Reconnecting"}
             </span>
+            {isHost ? (
+              <button
+                type="button"
+                onClick={() => void toggleGuestControl()}
+                disabled={permissionBusy}
+                aria-label={guestControl ? "Blloko kontrollin për mysafirët" : "Lejo kontrollin për mysafirët"}
+                title={guestControl ? "Mysafirët mund të kontrollojnë videon" : "Kontrolli i mysafirëve është bllokuar"}
+                data-testid="party-guest-control"
+                className={cn(
+                  "flex h-10 items-center gap-2 rounded-full border px-3 text-xs font-semibold transition disabled:opacity-50",
+                  guestControl
+                    ? "border-emerald-300/20 bg-emerald-400/10 text-emerald-100 hover:bg-emerald-400/20"
+                    : "border-amber-300/25 bg-amber-400/10 text-amber-100 hover:bg-amber-400/20"
+                )}
+              >
+                {guestControl ? <Unlock className="h-4 w-4" aria-hidden="true" /> : <Lock className="h-4 w-4" aria-hidden="true" />}
+                <span className="hidden sm:inline">{guestControl ? "Blloko mysafirët" : "Lejo mysafirët"}</span>
+              </button>
+            ) : null}
             <button type="button" onClick={copyInvite} data-testid="party-copy-invite" className="flex h-10 items-center gap-2 rounded-full border border-white/12 bg-white/[0.05] px-3.5 text-xs font-semibold text-white/85 transition hover:bg-white/12 hover:text-white">
               {copied ? <Check className="h-4 w-4 text-emerald-300" aria-hidden="true" /> : <Link2 className="h-4 w-4" aria-hidden="true" />}
               <span className="hidden sm:inline">{copied ? "Copied!" : "Copy invite"}</span>
@@ -715,12 +746,22 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
               src={playerUrl}
               title={"BingeAPI player: " + party.title}
               data-testid="party-bingeapi-frame"
-              className="absolute inset-0 h-full w-full border-0 bg-black"
+              className={cn("absolute inset-0 h-full w-full border-0 bg-black", !isHost && !guestControl && "pointer-events-none")}
               allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
               allowFullScreen
               referrerPolicy="no-referrer"
               loading="eager"
             />
+          ) : null}
+
+          {!isHost && !guestControl ? (
+            <div className="absolute inset-0 z-20 flex items-center justify-center bg-transparent p-4" data-testid="party-controls-blocked">
+              <div className="rounded-2xl border border-white/15 bg-black/75 px-4 py-3 text-center shadow-xl backdrop-blur-md">
+                <Lock className="mx-auto mb-1.5 h-5 w-5 text-amber-200" aria-hidden="true" />
+                <p className="text-sm font-semibold text-white">Kontrolli i videos është bllokuar</p>
+                <p className="mt-1 text-xs text-white/55">Vetëm host-i mund ta kontrollojë videon.</p>
+              </div>
+            </div>
           ) : null}
 
           {streamError ? (
