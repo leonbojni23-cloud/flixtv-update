@@ -27,6 +27,10 @@ export interface PartyPlaybackState {
   ts: number;
   by: string;
   controllerId?: string;
+  /** Unique id for a forced all-device realignment after a participant joins. */
+  syncId?: string;
+  /** Absolute server timestamp for a coordinated playback start. */
+  startAt?: number;
 }
 
 export interface PartyStreamEvent {

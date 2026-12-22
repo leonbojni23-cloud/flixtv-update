@@ -64,6 +64,7 @@ export async function POST(request: Request, context: RouteContext) {
       controllerId?: unknown;
       allowGuestsControl?: unknown;
       clientTs?: unknown;
+      scheduleStart?: unknown;
     };
 
     if (body.kind === "presence") {
@@ -132,12 +133,17 @@ export async function POST(request: Request, context: RouteContext) {
       if (!Number.isFinite(time) || time < 0) {
         return NextResponse.json({ error: "Playback time is invalid." }, { status: 400 });
       }
+      const paused = Boolean(body.paused);
+      const serverNow = Date.now();
+      const startAt = !paused && body.scheduleStart === true ? serverNow + 1500 : undefined;
       const state: PartyPlaybackState = {
-        paused: Boolean(body.paused),
-        time: Math.min(time, 24 * 60 * 60),
-        ts: Date.now(),
+        paused,
+        // Project the initiating player's current position to the common start instant.
+        time: Math.min(Math.min(time, 24 * 60 * 60) + (startAt ? (startAt - serverNow) / 1000 : 0), 24 * 60 * 60),
+        ts: startAt ?? serverNow,
         by: hostAuthorized ? room.host : (typeof body.name === "string" ? body.name.slice(0, 24) : "Guest"),
         controllerId: controllerId || "host",
+        ...(startAt ? { startAt } : {}),
       };
       const clientTs = Number(body.clientTs);
       const eventId = await writePartyPlayback(code, state, Number.isFinite(clientTs) ? clientTs : Date.now());

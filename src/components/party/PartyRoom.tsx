@@ -46,8 +46,12 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
   const activeControllerRef = useRef("");
   const canControlRef = useRef(false);
   const suppressPlayerEventsUntilRef = useRef(0);
+  const remoteSeekTargetRef = useRef<{ time: number; until: number } | null>(null);
+  const lastAppliedJoinSyncRef = useRef("");
+  const scheduledStartRef = useRef<{ startAt: number; timer: number } | null>(null);
+  const programmaticPlayUntilRef = useRef(0);
   const playbackSendInFlightRef = useRef(false);
-  const queuedPlaybackRef = useRef<{ paused: boolean; time: number; controllerId: string; sentAt: number } | null>(null);
+  const queuedPlaybackRef = useRef<{ paused: boolean; time: number; controllerId: string; sentAt: number; scheduleStart: boolean } | null>(null);
   const activeRef = useRef(true);
   const isHostRef = useRef(false);
   const hostTokenRef = useRef("");
@@ -132,7 +136,41 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
     );
   }, []);
 
-  const sendPlayback = useCallback(async (paused: boolean, time: number) => {
+  const schedulePlaybackStart = useCallback((state: PartyPlaybackState) => {
+    if (typeof state.startAt !== "number") return false;
+    const startAt = state.startAt;
+    if (scheduledStartRef.current?.startAt === startAt) return true;
+    if (scheduledStartRef.current?.timer) window.clearTimeout(scheduledStartRef.current.timer);
+
+    // Hold the local player until the common server timestamp.
+    sendPlayerCommand("pause");
+    suppressPlayerEventsUntilRef.current = Date.now() + 1200;
+    setPlaying(false);
+    const estimatedServerNow = Date.now() + serverClockOffsetRef.current;
+    const delay = Math.max(0, startAt - estimatedServerNow);
+    const timer = window.setTimeout(() => {
+      const latest = currentPlaybackRef.current;
+      if (!latest || latest.paused || latest.startAt !== startAt) {
+        scheduledStartRef.current = null;
+        return;
+      }
+      const now = Date.now() + serverClockOffsetRef.current;
+      const target = Math.max(0, state.time + Math.max(0, (now - startAt) / 1000));
+      remoteSeekTargetRef.current = { time: target, until: Date.now() + 1800 };
+      timeRef.current = target;
+      sendPlayerCommand("seek", target);
+      programmaticPlayUntilRef.current = Date.now() + 900;
+      sendPlayerCommand("play");
+      setStarted(true);
+      setPlaying(true);
+      // Keep the marker so repeated state reads cannot schedule this start twice.
+      scheduledStartRef.current = { startAt, timer: 0 };
+    }, delay);
+    scheduledStartRef.current = { startAt, timer };
+    return true;
+  }, [sendPlayerCommand]);
+
+  const sendPlayback = useCallback(async (paused: boolean, time: number, scheduleStart = false) => {
     if (!canControlRef.current || (!isHostRef.current && !presenceReadyRef.current)) return;
     const controllerId = presenceIdRef.current || (isHostRef.current ? "host:" + code : "");
     if (!controllerId) return;
@@ -143,6 +181,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
       time: Math.max(0, Number.isFinite(time) ? time : 0),
       controllerId,
       sentAt: Date.now() + serverClockOffsetRef.current,
+      scheduleStart,
     };
     if (playbackSendInFlightRef.current) return;
 
@@ -163,6 +202,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
             time: next.time,
             controllerId: next.controllerId,
             clientTs: next.sentAt,
+            scheduleStart: next.scheduleStart,
             name,
           }),
           cache: "no-store",
@@ -178,6 +218,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
         }
         currentPlaybackRef.current = data.state;
         activeControllerRef.current = data.state.controllerId || next.controllerId;
+        if (data.state.startAt) schedulePlaybackStart(data.state);
         lastSyncSentRef.current = performance.now();
       }
       setConnectionError("");
@@ -186,7 +227,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
     } finally {
       playbackSendInFlightRef.current = false;
     }
-  }, [code, name]);
+  }, [code, name, schedulePlaybackStart]);
 
   const applyRemoteSync = useCallback((state: PartyPlaybackState) => {
     currentPlaybackRef.current = state;
@@ -198,13 +239,42 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
       return;
     }
 
-    const estimatedServerNow = Date.now() + serverClockOffsetRef.current;
-    const elapsed = state.paused ? 0 : Math.max(0, (estimatedServerNow - state.ts) / 1000);
-    const target = Math.max(0, state.time + elapsed);
-    const drift = Math.abs(timeRef.current - target);
+    if (state.paused && scheduledStartRef.current) {
+      if (scheduledStartRef.current.timer) window.clearTimeout(scheduledStartRef.current.timer);
+      scheduledStartRef.current = null;
+    }
 
+    const estimatedServerNow = Date.now() + serverClockOffsetRef.current;
+    const timelineBase = typeof state.startAt === "number" ? state.startAt : state.ts;
+    const elapsed = state.paused ? 0 : Math.max(0, (estimatedServerNow - timelineBase) / 1000);
+    const target = Math.max(0, state.time + elapsed);
+
+    // A join is a hard barrier: every iframe is paused and explicitly seeks,
+    // even if its reported drift is below the normal correction threshold.
+    if (state.paused && state.syncId && lastAppliedJoinSyncRef.current !== state.syncId) {
+      lastAppliedJoinSyncRef.current = state.syncId;
+      sendPlayerCommand("pause");
+      remoteSeekTargetRef.current = { time: target, until: Date.now() + 2500 };
+      sendPlayerCommand("seek", target);
+      timeRef.current = target;
+      setPlaying(false);
+      suppressPlayerEventsUntilRef.current = Date.now() + 1200;
+      lastDriftFixRef.current = performance.now();
+      pendingSyncRef.current = state;
+      return;
+    }
+
+    // All devices schedule the same Play against the estimated server clock.
+    if (!state.paused && typeof state.startAt === "number") {
+      schedulePlaybackStart(state);
+      pendingSyncRef.current = state;
+      return;
+    }
+
+    const drift = Math.abs(timeRef.current - target);
     let issuedCommand = false;
     if (drift > 1.1) {
+      remoteSeekTargetRef.current = { time: target, until: Date.now() + 1500 };
       sendPlayerCommand("seek", target);
       timeRef.current = target;
       issuedCommand = true;
@@ -218,13 +288,14 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
       setPlaying(false);
     } else if (playbackUnlockedRef.current) {
       if (!playingRef.current) {
+        programmaticPlayUntilRef.current = Date.now() + 900;
         sendPlayerCommand("play");
         issuedCommand = true;
       }
       setPlaying(true);
       setStarted(true);
     } else {
-      // Mobile browsers require one local gesture before remote playback can start.
+      // Mobile browsers may need one local Play gesture before remote playback can start.
       pendingSyncRef.current = state;
       setPlaying(false);
     }
@@ -232,7 +303,7 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
     if (issuedCommand) suppressPlayerEventsUntilRef.current = Date.now() + 700;
     lastDriftFixRef.current = performance.now();
     pendingSyncRef.current = state;
-  }, [sendPlayerCommand]);
+  }, [sendPlayerCommand, schedulePlaybackStart]);
 
   useEffect(() => {
     if (!valid) {
@@ -470,16 +541,22 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
         readyRef.current = true;
         playbackUnlockedRef.current = true;
         setStarted(true);
-        setPlaying(true);
 
-        if (Date.now() < suppressPlayerEventsUntilRef.current) return;
-        const pending = pendingSyncRef.current;
-        if (pending && !pending.paused && pending.controllerId !== presenceIdRef.current && activeControllerRef.current !== presenceIdRef.current) {
-          applyRemoteSync(pending);
+        // Ignore the echo of a Play command issued by this page.
+        if (Date.now() < programmaticPlayUntilRef.current) {
+          setPlaying(true);
           return;
         }
+
         if (canControlRef.current) {
-          void sendPlayback(false, timeRef.current);
+          // A real local Play gesture becomes the room's start trigger.
+          // Pause this iframe again, then let every device start at one server time.
+          const latest = currentPlaybackRef.current;
+          const playbackTime = latest?.controllerId === "system:join" ? latest.time : timeRef.current;
+          sendPlayerCommand("pause");
+          setPlaying(false);
+          suppressPlayerEventsUntilRef.current = Date.now() + 1200;
+          void sendPlayback(false, playbackTime, true);
         } else if (currentPlaybackRef.current) {
           applyRemoteSync(currentPlaybackRef.current);
         }
@@ -512,6 +589,11 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
       } else if (payload.event === "seek") {
         if (Number.isFinite(numericInfo) && numericInfo >= 0) {
           timeRef.current = numericInfo;
+          const expectedRemoteSeek = remoteSeekTargetRef.current;
+          if (expectedRemoteSeek && Date.now() <= expectedRemoteSeek.until && Math.abs(numericInfo - expectedRemoteSeek.time) <= 1.5) {
+            remoteSeekTargetRef.current = null;
+            return;
+          }
           if (Date.now() < suppressPlayerEventsUntilRef.current) return;
           if (canControlRef.current) {
             void sendPlayback(playingRef.current ? false : true, numericInfo);
@@ -535,7 +617,10 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
   useEffect(() => {
     const oldOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    return () => { document.body.style.overflow = oldOverflow; };
+    return () => {
+      document.body.style.overflow = oldOverflow;
+      if (scheduledStartRef.current?.timer) window.clearTimeout(scheduledStartRef.current.timer);
+    };
   }, []);
 
   useEffect(() => {

@@ -19,6 +19,8 @@ export interface PartyPlaybackState {
   ts: number;
   by: string;
   controllerId?: string;
+  syncId?: string;
+  startAt?: number;
 }
 
 export interface PartyChatMessage {
@@ -302,6 +304,7 @@ export async function appendPartyEvent(code: string, payload: PartyEvent): Promi
 
 export async function pausePartyForJoin(code: string): Promise<string> {
   const normalized = normalizeRoomCode(code);
+  const syncId = randomUUID();
   const script = `
     local raw = redis.call("GET", KEYS[1])
     if not raw then return redis.error_reply("PARTY_STATE_MISSING") end
@@ -318,8 +321,10 @@ export async function pausePartyForJoin(code: string): Promise<string> {
     state.ts = nowMs
     state.by = "FLIXTV"
     state.controllerId = "system:join"
+    state.syncId = ARGV[3]
+    state.startAt = nil
     redis.call("SET", KEYS[1], cjson.encode(state), "EX", ARGV[1])
-    local eventId = redis.call("XADD", KEYS[2], "*", "payload", cjson.encode({kind="sync", paused=true, time=currentTime, ts=nowMs, by="FLIXTV", controllerId="system:join"}))
+    local eventId = redis.call("XADD", KEYS[2], "*", "payload", cjson.encode({kind="sync", paused=true, time=currentTime, ts=nowMs, by="FLIXTV", controllerId="system:join", syncId=ARGV[3]}))
     redis.call("XTRIM", KEYS[2], "MAXLEN", "~", ARGV[2])
     for index = 2, #KEYS do redis.call("EXPIRE", KEYS[index], ARGV[1]) end
     return eventId
@@ -327,7 +332,7 @@ export async function pausePartyForJoin(code: string): Promise<string> {
   const eventId = stringValue(await redisCommand([
     "EVAL", script, 6,
     stateKey(normalized), eventsKey(normalized), roomKey(normalized), hostKey(normalized), presenceKey(normalized), presenceNamesKey(normalized),
-    ROOM_TTL, 500,
+    ROOM_TTL, 500, syncId,
   ]));
   if (!eventId) throw new Error("Redis did not return a room-join pause event ID.");
   return eventId;
