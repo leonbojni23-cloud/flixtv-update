@@ -3,7 +3,7 @@ import {
   appendPartyEvent,
   getPartyHostToken,
   getPartyPresenceCount,
-  getPartyRoom,
+  getPartyRoomRecord,
   isPartyParticipantActive,
   hostTokenMatches,
   makePartyChatMessage,
@@ -29,7 +29,7 @@ export async function GET(request: Request, context: RouteContext) {
   if (code.length !== 6) return NextResponse.json({ error: "Invalid room code." }, { status: 400 });
 
   try {
-    const { room } = await getPartyRoom(code);
+    const room = await getPartyRoomRecord(code);
     if (!room) return NextResponse.json({ error: "Room not found or expired." }, { status: 404 });
 
     const url = new URL(request.url);
