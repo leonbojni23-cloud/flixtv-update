@@ -49,7 +49,6 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
   const remoteSeekTargetRef = useRef<{ time: number; until: number } | null>(null);
   const lastAppliedJoinSyncRef = useRef("");
   const scheduledStartRef = useRef<{ startAt: number; timer: number } | null>(null);
-  const programmaticPlayUntilRef = useRef(0);
   const playbackSendInFlightRef = useRef(false);
   const lastPlaybackClientTsRef = useRef(0);
   const queuedPlaybackRef = useRef<{ paused: boolean; time: number; controllerId: string; sentAt: number; scheduleStart: boolean } | null>(null);
@@ -161,7 +160,6 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
       remoteSeekTargetRef.current = { time: target, until: Date.now() + 1800 };
       timeRef.current = target;
       sendPlayerCommand("seek", target);
-      programmaticPlayUntilRef.current = Date.now() + 1800;
       sendPlayerCommand("play");
       playingRef.current = true;
       lastAppliedPlaybackModeRef.current = "playing";
@@ -337,7 +335,6 @@ export function PartyRoom({ code: rawCode }: { code: string }) {
       // A transition from Pause to Play must issue Play even when local UI state
       // is stale and incorrectly claims that the iframe is already playing.
       if (playbackModeChanged || !playingRef.current) {
-        programmaticPlayUntilRef.current = Date.now() + 1800;
         sendPlayerCommand("play");
         issuedCommand = true;
       }
