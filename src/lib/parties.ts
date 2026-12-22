@@ -31,6 +31,7 @@ export interface PartyStreamEvent {
   id: string;
   payload:
     | { kind: "chat"; message: PartyChatMessage }
+    | { kind: "presence"; action: "join" | "leave"; participantId: string; name: string; count: number; time: number }
     | ({ kind: "sync" } & PartyPlaybackState);
 }
 
