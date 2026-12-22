@@ -2,11 +2,13 @@ import { NextResponse } from "next/server";
 import {
   appendPartyEvent,
   getPartyHostToken,
+  getPartyPresenceCount,
   getPartyRoom,
   hostTokenMatches,
   makePartyChatMessage,
   normalizeRoomCode,
   readPartyEvents,
+  updatePartyPresence,
   writePartyPlayback,
   type PartyPlaybackState,
 } from "@/lib/party-store";
@@ -30,8 +32,9 @@ export async function GET(request: Request, context: RouteContext) {
 
     const url = new URL(request.url);
     const after = url.searchParams.get("after") || "0-0";
+    const participantsCount = await getPartyPresenceCount(code);
     const events = await readPartyEvents(code, after);
-    return NextResponse.json({ events }, { headers: { "Cache-Control": "no-store, max-age=0" } });
+    return NextResponse.json({ events, participantsCount }, { headers: { "Cache-Control": "no-store, max-age=0" } });
   } catch (error) {
     console.error("[Party] Event polling failed:", error);
     return NextResponse.json({ error: "Room connection was interrupted." }, { status: 503 });
@@ -53,7 +56,30 @@ export async function POST(request: Request, context: RouteContext) {
       text?: unknown;
       paused?: unknown;
       time?: unknown;
+      action?: unknown;
+      participantId?: unknown;
     };
+
+    if (body.kind === "presence") {
+      if (
+        typeof body.participantId !== "string" ||
+        !/^[A-Za-z0-9_-]{16,80}$/.test(body.participantId) ||
+        typeof body.name !== "string" ||
+        !body.name.trim() ||
+        (body.action !== "join" && body.action !== "heartbeat" && body.action !== "leave")
+      ) {
+        return NextResponse.json({ error: "Participant presence data is invalid." }, { status: 400 });
+      }
+      const presence = await updatePartyPresence(
+        code,
+        body.participantId,
+        body.name,
+        body.action
+      );
+      return NextResponse.json({ participantsCount: presence.count }, {
+        headers: { "Cache-Control": "no-store, max-age=0" },
+      });
+    }
 
     if (body.kind === "chat") {
       if (typeof body.text !== "string" || !body.text.trim()) {
