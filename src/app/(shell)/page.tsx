@@ -48,8 +48,8 @@ export default async function HomePage() {
         <Hero slides={heroSlides as HeroSlide[]} />
         <div className="relative -mt-[12vh] md:-mt-[14vh]">
           <ProviderRow providers={providers} />
-          <TopTenRow items={topTen} />
           <ContinueWatchingRow />
+          <TopTenRow items={topTen} />
           <PosterRow title="Trending Movies" href="/browse/movies" items={trendingMovies} testId="row-trending-movies" />
           <PosterRow title="Trending Series" href="/browse/tv" items={trendingSeries} testId="row-trending-series" />
           <PosterRow title="Popular this week" items={popularThisWeek} testId="row-popular-week" />
