@@ -16,6 +16,7 @@ export function buildBingeApiUrl(options: {
   params.set("title", "0");
   params.set("sub_lang", /^(albanian|shqip|sq)$/i.test(options.subtitleLanguage || "") ? "alb" : "en");
   params.set("autoplay", "1");
+  params.set("download", "0");
   params.set("autonext", "1");
   if (options.mediaType === "tv") {
     const season = Number(options.season || 1);
