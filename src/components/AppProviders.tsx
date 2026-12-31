@@ -343,7 +343,14 @@ export function AppProviders({ children }: { children: ReactNode }) {
     );
     if (typeof window !== "undefined") {
       try {
-        window.localStorage.removeItem(progressKey(type, id, season, episode));
+        if (type === "tv" && season === undefined && episode === undefined) {
+          const prefix = `lp:pos:tv:${id}:`;
+          Object.keys(window.localStorage)
+            .filter((key) => key.startsWith(prefix))
+            .forEach((key) => window.localStorage.removeItem(key));
+        } else {
+          window.localStorage.removeItem(progressKey(type, id, season, episode));
+        }
       } catch {
         /* ignore */
       }
