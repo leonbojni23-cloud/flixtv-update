@@ -14,8 +14,20 @@ export function ContinueWatchingRow() {
   const { continueWatching, hydrated, removeFromContinue } = useLibrary();
   if (!hydrated) return null;
 
-  const entries = continueWatching
-    .filter((e) => e.progress > 0.5 && (!e.duration || e.progress < e.duration * 0.98))
+  // Show one card per title. For TV series, keep the most recently watched
+  // episode so the card resumes at the latest season/episode instead of
+  // rendering the same series multiple times.
+  const latestByTitle = new Map<string, (typeof continueWatching)[number]>();
+  for (const entry of continueWatching) {
+    if (entry.progress <= 0.5 || (entry.duration > 0 && entry.progress >= entry.duration * 0.98)) continue;
+    const key = `${entry.media_type}:${entry.id}`;
+    const current = latestByTitle.get(key);
+    if (!current || (entry.last_watched || "") > (current.last_watched || "")) {
+      latestByTitle.set(key, entry);
+    }
+  }
+  const entries = [...latestByTitle.values()]
+    .sort((a, b) => (b.last_watched || "").localeCompare(a.last_watched || ""))
     .slice(0, 20);
 
   if (!entries.length) return null;
